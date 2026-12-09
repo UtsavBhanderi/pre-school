@@ -107,9 +107,8 @@ studentSchema.index({ organizationId: 1, branchId: 1, standard: 1, middleName: 1
 studentSchema.index({ status: 1, standard: 1, batchYear: 1 });
 studentSchema.index({ organizationId: 1, branchId: 1, createdAt: -1 });
 
-studentSchema.pre('save', function (next) {
+studentSchema.pre('save', function () {
   this.wasNew = this.isNew;
-  next();
 });
 
 // Initialize a fee record only when a student is first created.
