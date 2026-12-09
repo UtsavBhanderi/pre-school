@@ -202,14 +202,26 @@ test('fee history is append-only and legacy paid balances remain intact', {
 
 
   await t.test('installment schedule validates totals and reports paid/overdue status', async () => {
+    // Keep upcoming installments in the future regardless of when CI runs.
+    const dateOnly = (offsetDays) => {
+      const date = new Date();
+      date.setUTCDate(date.getUTCDate() + offsetDays);
+      return date.toISOString().slice(0, 10);
+    };
+    const today = new Date();
+    const paymentDate = [
+      today.getUTCMonth() + 1,
+      today.getUTCDate(),
+      today.getUTCFullYear(),
+    ].join('/');
     const created = await api('/api/fees/create', { method: 'POST', body: {
       studentName: 'Installment Family ' + tag, standard: 'Nursery', batchYear: '2026-2027',
       totalStandardFees: 900, discount: 0,
-      paymentDetails: [{ date: '11/21/2026', time: '10:00 AM', amount: 300 }],
+      paymentDetails: [{ date: paymentDate, time: '10:00 AM', amount: 300 }],
       installments: [
-        { label: 'Admission', dueDate: '2026-11-01', amount: 300 },
-        { label: 'Term 1', dueDate: '2026-12-01', amount: 300 },
-        { label: 'Term 2', dueDate: '2027-01-01', amount: 300 },
+        { label: 'Admission', dueDate: dateOnly(-7), amount: 300 },
+        { label: 'Term 1', dueDate: dateOnly(30), amount: 300 },
+        { label: 'Term 2', dueDate: dateOnly(60), amount: 300 },
       ],
     }});
     assert.equal(created.status, 201);
