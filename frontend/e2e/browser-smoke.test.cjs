@@ -2164,6 +2164,7 @@ test('teachers can use Save & Next, carry assessment dates forward, edit results
   await updatedFirstCard.getByRole('button', { name: 'Edit marks' }).click();
   const editDialog = page.getByRole('dialog', { name: /Enter marks · Aarav/ });
   await editDialog.waitFor();
+  await page.waitForFunction(() => document.querySelector('#report-mobile-mark-0')?.value === '18');
   assert.equal(await editDialog.locator('.report-entry-mobile-list input[type="date"]').first().inputValue(), '2026-11-20');
   assert.equal(await editDialog.locator('.report-entry-mobile-list input[type="number"]').first().inputValue(), '18');
   await editDialog.locator('.report-entry-mobile-list input[type="number"]').first().fill('19');
