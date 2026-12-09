@@ -116,7 +116,7 @@ GitHub Actions also runs browser smoke tests for staff sign-in, the parent sign-
 
 ## Dependency security baseline
 
-The backend dependency tree is refreshed to patched Express 4, Mongoose 8 and Nodemailer 10 releases; its npm audit reports no advisories. The frontend uses patched Axios, React Router and Vite releases, and the vendor-distributed SheetJS package for spreadsheet exports. CI reports all advisories and blocks high or critical findings. Two low-severity findings remain in the development-only ESLint 9 toolchain; ESLint 10 is not being forced until the installed React ESLint plugin supports it.
+The backend uses patched Express 4, Mongoose 9 and the MongoDB Node.js Driver 7.9 line. The frontend uses patched Axios, React Router, Vite and cross-spawn releases, plus the vendor-distributed SheetJS package for spreadsheet exports. The current lockfiles report zero npm audit advisories in both the backend and frontend. CI checks the audit report on every push to `main` and blocks any high or critical findings.
 
 ## Current product boundary
 

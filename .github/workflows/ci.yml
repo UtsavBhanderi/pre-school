@@ -25,7 +25,7 @@ jobs:
       - name: Update backend dependencies within supported major lines
         working-directory: backend
         run: |
-          npm install --save "mongoose@^8.24.7" "express@^4.22.3" "nodemailer@^10.6.0"
+          npm install --save "mongoose@^9.13.3" "express@^4.22.3" "nodemailer@^10.6.0"
           npm audit fix
           npm audit --json > "$RUNNER_TEMP/backend-npm-audit.json" || true
           node scripts/reportNpmAudit.js "$RUNNER_TEMP/backend-npm-audit.json"
