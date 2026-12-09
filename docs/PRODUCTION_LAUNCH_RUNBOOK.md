@@ -69,7 +69,7 @@ The backend exposes `GET /api/health` for process liveness and `GET /api/ready` 
 
 The backend writes files beneath `backend/uploads/` and private student documents beneath `backend/private-files/student-documents/`. Mount these paths on persistent storage that survives application redeploys and container replacement. Do not serve the uploads directory as an unrestricted public static directory; use the application's authorized media routes.
 
-**Important backup boundary:** `backend/ops/mongo-backup.sh` currently creates encrypted MongoDB and private student-document archives. It does **not** archive all of `backend/uploads/` (for example, gallery images, PDFs and videos). Until a reviewed uploads-archive/restore workflow is added, the hosting operator must provide a separate, encrypted, off-host backup and staging restore process for the entire uploads volume. A database-only backup is not a complete school recovery.
+The database and private student-document archives are created by `backend/ops/mongo-backup.sh`. General uploaded media (gallery images, school PDFs, learning files and videos) is covered by the separate `backend/ops/uploads-backup.sh` and `backend/ops/uploads-restore-to-staging.sh` helpers. Mount `backend/uploads/` and `backend/private-files/student-documents/` on persistent storage, run both encrypted backup workflows on a defined schedule, copy all matching artifacts off-host, and rehearse restoring both into separate staging destinations. A database-only backup is not a complete school recovery.
 
 ## 6. Backup and restore
 
@@ -101,7 +101,7 @@ Before opening the system to staff or families, a school administrator should co
 - [ ] Upload, view, download and authorization checks work for each media type.
 - [ ] Email delivery for password recovery has been tested end to end.
 - [ ] Browser testing is complete at 320px, 360px, 390px and 430px; physical Android and iPhone checks have also been recorded.
-- [ ] A real off-host backup has been created and a staging restore rehearsal has passed, including the uploads volume.
+- [ ] A real off-host database/private-document backup has been created and restored to staging.\n- [ ] A real off-host general uploads archive has been created and restored to a separate empty staging uploads directory.
 - [ ] School owner/admin has reviewed access roles, parent sign-in limitations, fee totals, data retention and incident contacts.
 
 ## 8. Release boundaries

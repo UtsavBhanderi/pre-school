@@ -78,7 +78,7 @@ Record the outcome and elapsed time for each rehearsal:
 
 - [ ] Backup produced two non-empty encrypted archives and matching v2 metadata.
 - [ ] All three artifacts were copied to the approved off-host backup store.
-- [ ] Both encrypted archive checksums and sizes matched the metadata before restore.
+- [ ] Both encrypted database/private-document archive checksums and sizes matched the metadata before restore.\n- [ ] The encrypted general uploads archive and metadata were copied off-host, checksummed and restored to a separate empty staging uploads directory.
 - [ ] Restore ran against the separate test deployment and a **restore_test_*** database only.
 - [ ] Restore completed with no skipped/error documents.
 - [ ] Post-restore verification found the single-school users/students/teachers collections, an active administrator, unique identity indexes, no SaaS organization or membership records, and all private student documents matched their recorded size and SHA-256.
@@ -92,3 +92,35 @@ A passing command verifies technical restoration of a database snapshot and any 
 ## What these scripts deliberately do not do
 
 They do not schedule backups, upload to cloud storage, prune old backups, run an in-place production restore, restore MongoDB server users/roles, rotate the encryption key, or migrate data between application versions. Automate those operations only through a reviewed infrastructure plan. Keep public SaaS registration disabled until the entire release checklist and a full staging recovery drill have sign-off.
+
+
+## Back up general uploaded media (gallery, PDFs and videos)
+
+The database backup's student-document archive is separate from the application's general `backend/uploads/` folder. Use the additional uploads helper for gallery photographs, school PDFs, learning media and other files stored beneath that directory.
+
+Create the uploads archive after or alongside the database backup:
+
+~~~bash
+cd backend
+export BACKUP_AGE_RECIPIENT="age1replace-with-approved-public-recipient"
+export BACKUP_SOURCE_LABEL="production-weekly"
+UPLOADS_DIR="$PWD/uploads" bash ops/uploads-backup.sh
+~~~
+
+The script validates the tree before archiving, refuses symlinks and special files, enforces a default 20 GB uncompressed-file limit, and writes an age-encrypted `uploads-<UTC timestamp>.tar.gz.age` plus a `.meta.json` sidecar containing its checksum, size and file counts. Store both files in approved encrypted off-host storage. Do not store them only on the application host.
+
+To rehearse the restore, provision a separate staging file volume and make its target directory empty. Then:
+
+~~~bash
+cd backend
+export BACKUP_AGE_IDENTITY_FILE="/secure/path/preschool-backup-identity.txt"
+export RESTORE_TARGET_ENV="staging"
+export RESTORE_UPLOADS_DIR="/secure/staging/empty-uploads"
+export RESTORE_APPROVED_BY="authorized-operator"
+export RESTORE_CHANGE_TICKET="CHG-12345"
+UPLOADS_DIR="$PWD/uploads" bash ops/uploads-restore-to-staging.sh "/secure/backups/uploads-20261014T020000Z.tar.gz.age"
+~~~
+
+The restore helper refuses non-staging targets, a target equal to or nested within live uploads, non-empty staging directories, checksum/size mismatches, symlinks, hardlinks, special files, duplicate paths and path traversal. It never overwrites live uploads. The staging owner must verify gallery, PDF and video access through authorized application routes after restore.
+
+The complete off-host recovery set is: the encrypted database archive and its metadata; the encrypted private student-documents archive; and the encrypted general uploads archive with its metadata. Retain the matching age identity separately in the recovery vault.

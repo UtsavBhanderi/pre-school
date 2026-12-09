@@ -85,6 +85,8 @@ jobs:
         run: |
           bash -n backend/ops/mongo-backup.sh
           bash -n backend/ops/mongo-restore-to-staging.sh
+          bash -n backend/ops/uploads-backup.sh
+          bash -n backend/ops/uploads-restore-to-staging.sh
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
