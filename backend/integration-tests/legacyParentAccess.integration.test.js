@@ -292,6 +292,7 @@ test('single-school parents can sign in with GR/email plus registered mobile and
       reportName: 'Term one ' + tag,
       standard: 'Nursery',
       description: 'Term one learning progress.',
+      publishedAt: new Date(),
       students: [students[0]._id, students[2]._id],
     });
     createdReportIds.push(report._id);

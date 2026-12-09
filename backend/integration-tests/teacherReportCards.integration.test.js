@@ -200,6 +200,15 @@ test('teachers can prepare only their assigned class report cards and saved resu
     assert.equal(saved.data.total, 35);
     assert.equal(saved.data.percentage, 17.5);
 
+    // Parent visibility is administrator-controlled: publishing is required
+    // before linked families can view teacher-entered results.
+    const publication = await api('/api/reportCard/' + classReport._id + '/publish', {
+      role: 'admin',
+      method: 'POST',
+    });
+    assert.equal(publication.status, 200);
+    assert.ok(publication.data.report.publishedAt);
+
     const parentReports = await api('/api/parent-portal/reports', { role: 'parent' });
     assert.equal(parentReports.status, 200);
     assert.equal(parentReports.data.reports.length, 1);
@@ -217,6 +226,20 @@ test('teachers can prepare only their assigned class report cards and saved resu
     const otherParentReports = await api('/api/parent-portal/reports', { role: 'otherParent' });
     assert.equal(otherParentReports.status, 200);
     assert.deepEqual(otherParentReports.data.reports, []);
+
+    const hidden = await api('/api/reportCard/' + classReport._id + '/unpublish', {
+      role: 'admin',
+      method: 'POST',
+    });
+    assert.equal(hidden.status, 200);
+    const hiddenReports = await api('/api/parent-portal/reports', { role: 'parent' });
+    assert.equal(hiddenReports.status, 200);
+    assert.deepEqual(hiddenReports.data.reports, []);
+    const republished = await api('/api/reportCard/' + classReport._id + '/publish', {
+      role: 'admin',
+      method: 'POST',
+    });
+    assert.equal(republished.status, 200);
   });
 
   await t.test('template students without saved marks are not shown as published parent reports', async () => {
