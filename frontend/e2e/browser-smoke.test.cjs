@@ -1221,10 +1221,12 @@ test('report cards reuse class assessment dates and move to the next child after
   const printMetrics = await printArea.locator('.report-card-print-page').evaluateAll((cards) =>
     cards.map((card) => {
       const bounds = card.getBoundingClientRect();
+      const styles = getComputedStyle(card);
       return {
         height: bounds.height,
         contentHeight: card.scrollHeight,
-        breakAfter: getComputedStyle(card).breakAfter,
+        breakBefore: styles.breakBefore,
+        breakAfter: styles.breakAfter,
       };
     })
   );
@@ -1233,8 +1235,12 @@ test('report cards reuse class assessment dates and move to the next child after
     'Every report card must fit inside one A4 portrait page: ' + JSON.stringify(printMetrics));
   assert.ok(printMetrics.every((card) => card.contentHeight <= card.height + 1),
     'Every report card must show all its content without clipping: ' + JSON.stringify(printMetrics));
-  assert.equal(printMetrics[0].breakAfter, 'page', 'Each report card except the last should start a fresh printed page.');
-  assert.ok(['auto', 'initial'].includes(printMetrics[1].breakAfter), 'The final report card should not add a blank trailing page.');
+  assert.ok(['auto', 'initial'].includes(printMetrics[0].breakBefore),
+    'The first report card should begin on the first page.');
+  assert.ok(['page', 'always'].includes(printMetrics[1].breakBefore),
+    'Each following student should start a fresh page.');
+  assert.ok(printMetrics.every((card) => ['auto', 'initial'].includes(card.breakAfter)),
+    'No report card should force a trailing page break.');
   await page.emulateMedia({ media: 'screen' });
   await page.getByRole('button', { name: 'Close', exact: true }).click();
 

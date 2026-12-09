@@ -316,35 +316,35 @@
  .report-card-heading > span { font-size:6.5pt !important; }
  .report-card-heading h1 { margin:1.2mm 0 !important; font-size:16pt !important; line-height:1.1 !important; }
  .report-card-heading p { font-size:6.5pt !important; }
- .report-student-overview { display:grid !important; gap:4mm !important; padding:7mm 0 6mm !important; }
+ .report-student-overview { display:grid !important; gap:3mm !important; padding:5.5mm 0 5mm !important; }
  .report-student-name { display:grid !important; gap:1.5mm !important; }
  .report-student-name span,.report-student-details span,.report-result-summary span { font-size:6.5pt !important; }
  .report-student-name strong { font-size:14pt !important; line-height:1.2 !important; }
  .report-student-details { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:2.5mm !important; }
  .report-student-details > div { gap:1.2mm !important; padding:3mm !important; border-radius:2mm !important; }
  .report-student-details strong { font-size:8.5pt !important; line-height:1.2 !important; }
- .report-section-heading { display:flex !important; align-items:flex-end !important; justify-content:space-between !important; gap:3mm !important; margin:5mm 0 2.5mm !important; }
+ .report-section-heading { display:flex !important; align-items:flex-end !important; justify-content:space-between !important; gap:3mm !important; margin:4mm 0 2mm !important; }
  .report-section-heading strong { font-size:10pt !important; }
  .report-section-heading small,.report-assessment-scale { font-size:7pt !important; }
  .report-marks-table { width:100% !important; border-collapse:collapse !important; table-layout:fixed !important; }
- .report-marks-table th { padding:2.4mm 2.2mm !important; font-size:6.8pt !important; }
- .report-marks-table td { padding:2.6mm 2.2mm !important; font-size:8.6pt !important; line-height:1.22 !important; }
+ .report-marks-table th { padding:1.8mm 2mm !important; font-size:6.8pt !important; }
+ .report-marks-table td { padding:1.8mm 2mm !important; font-size:8.6pt !important; line-height:1.2 !important; }
  .report-marks-table td:first-child { font-size:7.5pt !important; }
  .report-result-summary {
    display:grid !important; grid-template-columns:1.15fr 1.15fr .65fr !important; gap:2.5mm !important;
-   padding:4mm !important; margin-top:6mm !important; border-radius:2.5mm !important;
+   padding:3.5mm !important; margin-top:4.5mm !important; border-radius:2.5mm !important;
  }
  .report-result-summary > div { gap:1.5mm !important; padding:0 2mm !important; }
  .report-result-summary strong { font-size:17pt !important; }
  .report-result-summary strong small { font-size:8pt !important; }
  .report-result-summary .report-grade-result { padding-left:3mm !important; }
- .report-teacher-remarks { margin-top:7mm !important; }
+ .report-teacher-remarks { margin-top:5mm !important; }
  .report-teacher-remarks .report-section-heading { margin:0 0 2mm !important; }
  .report-remarks-lines { display:grid !important; gap:7mm !important; padding:2mm 0 0 !important; }
  .report-remarks-lines span { height:.25mm !important; background:#dfe6ef !important; }
  .report-card-signatures {
    display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important;
-   gap:9mm !important; margin-top:14mm !important;
+   gap:8mm !important; margin-top:10mm !important;
  }
  .report-card-signatures > div { display:grid !important; gap:1.8mm !important; }
  .report-card-signatures > div > span { height:.25mm !important; }
