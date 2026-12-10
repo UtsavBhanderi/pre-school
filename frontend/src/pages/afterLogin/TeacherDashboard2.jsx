@@ -197,6 +197,9 @@ export default function TeacherDashboard() {
   const [activePage, setActivePage] = useState("home");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches
+  );
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState("");
   const [reports, setReports] = useState([]);
@@ -231,6 +234,17 @@ export default function TeacherDashboard() {
   }, []);
 
   useEffect(() => { loadOverview(); }, [loadOverview]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 900px)");
+    const updateViewportMode = () => {
+      setIsMobileViewport(mediaQuery.matches);
+      if (!mediaQuery.matches) setSidebarOpen(false);
+    };
+    updateViewportMode();
+    mediaQuery.addEventListener("change", updateViewportMode);
+    return () => mediaQuery.removeEventListener("change", updateViewportMode);
+  }, []);
 
   const teacherMenuButtonRef = useRef(null);
 
@@ -294,7 +308,14 @@ export default function TeacherDashboard() {
   return (
     <div className={"teacher-workspace" + (sidebarCollapsed ? " is-collapsed" : "")}>
       {sidebarOpen && <button type="button" className="teacher-sidebar-backdrop" aria-label="Close teacher navigation" onClick={() => setSidebarOpen(false)} />}
-      <aside className={"teacher-sidebar " + (sidebarOpen ? "is-open" : "") + (sidebarCollapsed ? " is-collapsed" : "")} role={sidebarOpen ? "dialog" : undefined} aria-modal={sidebarOpen ? "true" : undefined} aria-label="Teacher workspace navigation">
+      <aside
+        className={"teacher-sidebar " + (sidebarOpen ? "is-open" : "") + (sidebarCollapsed ? " is-collapsed" : "")}
+        role={sidebarOpen && isMobileViewport ? "dialog" : undefined}
+        aria-modal={sidebarOpen && isMobileViewport ? "true" : undefined}
+        aria-hidden={isMobileViewport && !sidebarOpen ? "true" : undefined}
+        inert={isMobileViewport && !sidebarOpen}
+        aria-label="Teacher workspace navigation"
+      >
         <div className="teacher-brand">
           <span className="teacher-brand-mark"><MdSchool aria-hidden="true" /></span>
           <span className="teacher-brand-copy"><strong>Pre-School</strong><small>Teacher workspace</small></span>

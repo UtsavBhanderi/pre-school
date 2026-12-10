@@ -196,8 +196,17 @@ test('manually-created teacher signs in with email and password and gets a mobil
   await page.waitForURL((url) => url.pathname.endsWith("/teacher-dashboard"));
   await page.getByRole('heading', { name: 'Your teaching day' }).waitFor();
   const menuButton = page.locator('.teacher-menu-button');
+  const closedDrawerState = await page.locator('.teacher-sidebar').evaluate((drawer) => ({
+    inert: drawer.inert,
+    ariaHidden: drawer.getAttribute('aria-hidden'),
+  }));
+  assert.equal(closedDrawerState.inert, true,
+    'The off-canvas teacher drawer must not expose hidden navigation controls to keyboard users.');
+  assert.equal(closedDrawerState.ariaHidden, 'true');
   await menuButton.click();
   await page.locator('.teacher-sidebar.is-open').waitFor();
+  assert.equal(await page.locator('.teacher-sidebar').evaluate((drawer) => drawer.inert), false,
+    'Opening the teacher drawer must restore its navigation controls.');
   await page.waitForFunction(() => {
     const closeButton = document.querySelector('.teacher-sidebar-close');
     return closeButton && document.activeElement === closeButton;
