@@ -196,6 +196,7 @@ test('manually-created teacher signs in with email and password and gets a mobil
   await page.waitForURL((url) => url.pathname.endsWith("/teacher-dashboard"));
   await page.getByRole('heading', { name: 'Your teaching day' }).waitFor();
   const menuButton = page.locator('.teacher-menu-button');
+  await page.waitForFunction(() => document.querySelector('.teacher-sidebar')?.inert === true);
   const closedDrawerState = await page.locator('.teacher-sidebar').evaluate((drawer) => ({
     inert: drawer.inert,
     ariaHidden: drawer.getAttribute('aria-hidden'),
