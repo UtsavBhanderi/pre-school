@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
@@ -247,6 +247,16 @@ export default function TeacherDashboard() {
   }, []);
 
   const teacherMenuButtonRef = useRef(null);
+  const teacherSidebarRef = useRef(null);
+
+  // React 18 does not serialize the inert attribute consistently as a boolean
+  // prop. Set the native DOM property before paint so off-canvas controls cannot
+  // enter the mobile keyboard focus order.
+  useLayoutEffect(() => {
+    if (teacherSidebarRef.current) {
+      teacherSidebarRef.current.inert = isMobileViewport && !sidebarOpen;
+    }
+  }, [isMobileViewport, sidebarOpen]);
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -309,11 +319,11 @@ export default function TeacherDashboard() {
     <div className={"teacher-workspace" + (sidebarCollapsed ? " is-collapsed" : "")}>
       {sidebarOpen && <button type="button" className="teacher-sidebar-backdrop" aria-label="Close teacher navigation" onClick={() => setSidebarOpen(false)} />}
       <aside
+        ref={teacherSidebarRef}
         className={"teacher-sidebar " + (sidebarOpen ? "is-open" : "") + (sidebarCollapsed ? " is-collapsed" : "")}
         role={sidebarOpen && isMobileViewport ? "dialog" : undefined}
         aria-modal={sidebarOpen && isMobileViewport ? "true" : undefined}
         aria-hidden={isMobileViewport && !sidebarOpen ? "true" : undefined}
-        inert={isMobileViewport && !sidebarOpen}
         aria-label="Teacher workspace navigation"
       >
         <div className="teacher-brand">
