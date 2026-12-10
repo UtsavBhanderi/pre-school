@@ -1492,6 +1492,109 @@ test('administrator navigation remains usable with touch input from 320px to 430
 });
 
 
+
+test('teacher attendance keeps its assigned class and saved roster available for corrections on phones', async () => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  });
+  const students = [
+    { _id: 'attendance-child-1', firstName: 'Aarav', middleName: 'Demo', lastName: 'Patel', stuNo: 'GR-3001', standard: 'ENG JR.', attendanceStatus: 'present', attendanceRecordId: 'attendance-record-1' },
+    { _id: 'attendance-child-2', firstName: 'Mira', middleName: 'Demo', lastName: 'Shah', stuNo: 'GR-3002', standard: 'ENG JR.' },
+  ];
+  const savedPayloads = [];
+
+  await mockSchoolApi(page, { userRole: 'teacher' });
+  await page.route('**/api/attendance/teacher-class', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ standard: 'ENG JR.' }),
+  }));
+  await page.route('**/api/attendance/students', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(students),
+  }));
+  await page.route('**/api/attendance/attendance', async (route) => {
+    savedPayloads.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'Attendance has been saved successfully.' }),
+    });
+  });
+
+  await page.goto(BASE_URL + '/login');
+  await page.getByRole('textbox', { name: 'Email address' }).fill('teacher@example.com');
+  await page.locator('#login-password').fill('teacher-initial-password');
+  await page.getByRole('button', { name: 'Sign in securely' }).click();
+  await page.waitForURL((url) => url.pathname.endsWith('/teacher-dashboard'));
+  await page.locator('.teacher-mobile-nav').getByRole('button', { name: 'Attendance' }).click();
+  await page.getByRole('heading', { name: 'Take attendance' }).first().waitFor();
+  await page.locator('.attendance-mobile-card').first().waitFor();
+
+  const classSelect = page.locator('#teacher-attendance-class');
+  assert.equal(await classSelect.inputValue(), 'ENG JR.');
+  assert.equal(await classSelect.isDisabled(), true);
+  assert.equal(await page.locator('.attendance-mobile-card').count(), 2);
+  assert.equal(await page.locator('.attendance-roster-card').isVisible(), false,
+    'The wide attendance table should be replaced by phone cards.');
+
+  const markPresent = page.getByRole('radio', { name: 'Mark Mira Demo Shah present' });
+  const markAbsent = page.getByRole('radio', { name: 'Mark Mira Demo Shah absent' });
+  assert.equal(await markPresent.isVisible(), true);
+  await markAbsent.check();
+  const reason = page.getByLabel('Reason for absence');
+  await reason.fill('Medical appointment');
+
+  const saveButton = page.getByRole('button', { name: 'Save attendance' });
+  assert.equal(await saveButton.isEnabled(), true);
+  await saveButton.click();
+  await page.getByRole('status').filter({ hasText: 'saved successfully' }).waitFor();
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0].studentDetails.length, 2);
+  assert.equal(savedPayloads[0].studentDetails.find((entry) => entry.studentId === 'attendance-child-2')?.reason, 'Medical appointment');
+
+  // Saving must not clear the only class a teacher is allowed to access.
+  assert.equal(await classSelect.inputValue(), 'ENG JR.');
+  assert.equal(await page.locator('.attendance-mobile-card').count(), 2);
+  assert.equal(await saveButton.isDisabled(), true, 'A saved register should not be resubmitted until it is changed.');
+
+  await page.getByRole('radio', { name: 'Mark Mira Demo Shah present' }).check();
+  assert.equal(await saveButton.isEnabled(), true);
+  await saveButton.click();
+  await page.getByRole('status').filter({ hasText: 'saved successfully' }).waitFor();
+  assert.equal(savedPayloads.length, 2, 'Teachers should be able to correct and re-save the same class register.');
+  assert.equal(await classSelect.inputValue(), 'ENG JR.');
+  assert.equal(await page.locator('.attendance-mobile-card').count(), 2);
+
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      cards: Array.from(document.querySelectorAll('.attendance-mobile-card')).map((card) => ({
+        width: card.getBoundingClientRect().width,
+        right: card.getBoundingClientRect().right,
+      })),
+      choices: Array.from(document.querySelectorAll('.attendance-mobile-choices .attendance-choice')).map((choice) => ({
+        height: choice.getBoundingClientRect().height,
+        right: choice.getBoundingClientRect().right,
+      })),
+    }));
+    assert.ok(dimensions.document <= dimensions.viewport + 1,
+      'Teacher attendance must not overflow at ' + width + 'px: ' + JSON.stringify(dimensions));
+    assert.ok(dimensions.cards.every((card) => card.width <= width + 1 && card.right <= width + 1),
+      'Attendance cards must remain inside the phone viewport: ' + JSON.stringify(dimensions));
+    assert.ok(dimensions.choices.every((choice) => choice.height >= 44 && choice.right <= width + 1),
+      'Attendance choices must remain easy to tap and inside the viewport: ' + JSON.stringify(dimensions));
+  }
+  await page.close();
+});
+
+
 test('teacher daily work reports are easy to submit and review on phone screens', async () => {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },

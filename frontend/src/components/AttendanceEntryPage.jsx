@@ -182,11 +182,10 @@ const AttendanceEntryPage = () => {
         studentDetails: attendanceData,
       });
       setPageSuccess(response.data?.message || "Attendance has been saved successfully.");
+      // Keep the selected class and the saved roster visible. Teachers cannot
+      // choose another class, so clearing this state would leave their register
+      // empty until they leave and reopen the page.
       setHasUnsavedChanges(false);
-      setStandard("");
-      setStudents([]);
-      setAttendanceData([]);
-      setStatistics({ present: 0, absent: 0, unmarked: 0 });
       setErrors({});
     } catch (error) {
       console.error("Error submitting attendance:", error);
@@ -487,7 +486,7 @@ const AttendanceEntryPage = () => {
           <button
           type="button"
           className="btn btn-primary attendance-save-button"
-          disabled={submittingAttendance || loadingStudents || loadingTeacherScope || !selectedDate || !standard || (user?.role === "teacher" && standard !== teacherStandard) || statistics.unmarked > 0}
+          disabled={submittingAttendance || loadingStudents || loadingTeacherScope || !selectedDate || !standard || !hasUnsavedChanges || (user?.role === "teacher" && standard !== teacherStandard) || statistics.unmarked > 0}
           onClick={handleSubmitAttendance}
         >
           {submittingAttendance ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />Saving attendance…</> : "Save attendance"}
