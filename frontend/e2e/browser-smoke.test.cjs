@@ -56,7 +56,7 @@ after(async () => {
   }
 });
 
-async function mockSchoolApi(page, { rejectLogin = false, userRole = 'admin', requestObserver = null, seedTeacherMarks = {} } = {}) {
+async function mockSchoolApi(page, { rejectLogin = false, userRole = 'admin', requestObserver = null, seedTeacherMarks = {}, teacherAttendance = null } = {}) {
   const savedTeacherMarks = { ...seedTeacherMarks };
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -89,6 +89,13 @@ async function mockSchoolApi(page, { rejectLogin = false, userRole = 'admin', re
         parentAccessUrl: 'https://school.example.test/parent-access/blooming-buds',
         mode: 'legacy_single_school',
       };
+    } else if (teacherAttendance && url.pathname === '/api/attendance/teacher-class' && request.method() === 'GET') {
+      body = { standard: teacherAttendance.standard };
+    } else if (teacherAttendance && url.pathname === '/api/attendance/students' && request.method() === 'GET') {
+      body = teacherAttendance.students;
+    } else if (teacherAttendance && url.pathname === '/api/attendance/attendance' && request.method() === 'POST') {
+      teacherAttendance.savedPayloads.push(request.postDataJSON());
+      body = { message: 'Attendance has been saved successfully.' };
     } else if (url.pathname === '/api/students') {
       body = [];
     } else if (url.pathname === '/api/attendance/attendances') {
@@ -191,6 +198,10 @@ test('manually-created teacher signs in with email and password and gets a mobil
   const menuButton = page.locator('.teacher-menu-button');
   await menuButton.click();
   await page.locator('.teacher-sidebar.is-open').waitFor();
+  await page.waitForFunction(() => {
+    const closeButton = document.querySelector('.teacher-sidebar-close');
+    return closeButton && document.activeElement === closeButton;
+  });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'true');
   assert.equal(await page.locator('.teacher-sidebar').getAttribute('aria-modal'), 'true');
   assert.equal(await page.locator('.teacher-sidebar-close').evaluate((button) => document.activeElement === button), true,
@@ -1011,6 +1022,10 @@ test('single-school parent portal opens with family-scoped child information on 
   await parentMobileNav.getByRole('button', { name: 'More' }).click();
   const moreSheet = page.getByRole('dialog', { name: 'More from your school' });
   await moreSheet.waitFor();
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector('.legacy-parent-mobile-more');
+    return dialog && dialog.contains(document.activeElement);
+  });
   assert.equal(await moreSheet.evaluate((dialog) => dialog.contains(document.activeElement)), true,
     'Opening parent More navigation should move focus into its dialog.');
   await page.keyboard.press('Shift+Tab');
@@ -1525,27 +1540,13 @@ test('teacher attendance keeps its assigned class and saved roster available for
     { _id: 'attendance-child-1', firstName: 'Aarav', middleName: 'Demo', lastName: 'Patel', stuNo: 'GR-3001', standard: 'ENG JR.', attendanceStatus: 'present', attendanceRecordId: 'attendance-record-1' },
     { _id: 'attendance-child-2', firstName: 'Mira', middleName: 'Demo', lastName: 'Shah', stuNo: 'GR-3002', standard: 'ENG JR.' },
   ];
-  const savedPayloads = [];
-
-  await mockSchoolApi(page, { userRole: 'teacher' });
-  await page.route('**/api/attendance/teacher-class', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ standard: 'ENG JR.' }),
-  }));
-  await page.route('**/api/attendance/students', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify(students),
-  }));
-  await page.route('**/api/attendance/attendance', async (route) => {
-    savedPayloads.push(route.request().postDataJSON());
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ message: 'Attendance has been saved successfully.' }),
-    });
-  });
+  const teacherAttendance = {
+    standard: 'ENG JR.',
+    students,
+    savedPayloads: [],
+  };
+  const savedPayloads = teacherAttendance.savedPayloads;
+  await mockSchoolApi(page, { userRole: 'teacher', teacherAttendance });
 
   await page.goto(BASE_URL + '/login');
   await page.getByRole('textbox', { name: 'Email address' }).fill('teacher@example.com');
