@@ -1542,8 +1542,9 @@ test('teacher attendance keeps its assigned class and saved roster available for
   assert.equal(await page.locator('.attendance-roster-card').isVisible(), false,
     'The wide attendance table should be replaced by phone cards.');
 
-  const markPresent = page.getByRole('radio', { name: 'Mark Mira Demo Shah present' });
-  const markAbsent = page.getByRole('radio', { name: 'Mark Mira Demo Shah absent' });
+  const miraCard = page.locator('.attendance-mobile-card').filter({ hasText: 'Mira Demo Shah' });
+  const markPresent = miraCard.getByRole('radio', { name: 'Present' });
+  const markAbsent = miraCard.getByRole('radio', { name: 'Absent' });
   assert.equal(await markPresent.isVisible(), true);
   await markAbsent.check();
   const reason = page.getByLabel('Reason for absence');
@@ -1562,7 +1563,7 @@ test('teacher attendance keeps its assigned class and saved roster available for
   assert.equal(await page.locator('.attendance-mobile-card').count(), 2);
   assert.equal(await saveButton.isDisabled(), true, 'A saved register should not be resubmitted until it is changed.');
 
-  await page.getByRole('radio', { name: 'Mark Mira Demo Shah present' }).check();
+  await miraCard.getByRole('radio', { name: 'Present' }).check();
   assert.equal(await saveButton.isEnabled(), true);
   await saveButton.click();
   await page.getByRole('status').filter({ hasText: 'saved successfully' }).waitFor();
