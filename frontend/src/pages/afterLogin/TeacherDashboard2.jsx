@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
@@ -232,17 +232,49 @@ export default function TeacherDashboard() {
 
   useEffect(() => { loadOverview(); }, [loadOverview]);
 
+  const teacherMenuButtonRef = useRef(null);
+
   useEffect(() => {
     if (!sidebarOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setSidebarOpen(false);
+    const drawer = document.querySelector(".teacher-sidebar.is-open");
+    const getFocusableElements = () => Array.from(drawer?.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    ) || []).filter((element) => element.getClientRects().length > 0);
+    const focusable = getFocusableElements();
+    focusable[0]?.focus();
+
+    const handleDrawerKeydown = (event) => {
+      if (event.key === "Escape") {
+        setSidebarOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !window.matchMedia("(max-width: 900px)").matches) return;
+      const elements = getFocusableElements();
+      if (!elements.length) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", handleDrawerKeydown);
     return () => {
       document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", handleDrawerKeydown);
+      if (window.matchMedia("(max-width: 900px)").matches) {
+        teacherMenuButtonRef.current?.focus({ preventScroll: true });
+      }
     };
   }, [sidebarOpen]);
 
@@ -262,7 +294,7 @@ export default function TeacherDashboard() {
   return (
     <div className={"teacher-workspace" + (sidebarCollapsed ? " is-collapsed" : "")}>
       {sidebarOpen && <button type="button" className="teacher-sidebar-backdrop" aria-label="Close teacher navigation" onClick={() => setSidebarOpen(false)} />}
-      <aside className={"teacher-sidebar " + (sidebarOpen ? "is-open" : "") + (sidebarCollapsed ? " is-collapsed" : "")} aria-label="Teacher workspace navigation">
+      <aside className={"teacher-sidebar " + (sidebarOpen ? "is-open" : "") + (sidebarCollapsed ? " is-collapsed" : "")} role={sidebarOpen ? "dialog" : undefined} aria-modal={sidebarOpen ? "true" : undefined} aria-label="Teacher workspace navigation">
         <div className="teacher-brand">
           <span className="teacher-brand-mark"><MdSchool aria-hidden="true" /></span>
           <span className="teacher-brand-copy"><strong>Pre-School</strong><small>Teacher workspace</small></span>
@@ -296,7 +328,7 @@ export default function TeacherDashboard() {
       <div className="teacher-workspace-main">
         <header className="teacher-topbar">
           <div className="teacher-topbar-left">
-            <button type="button" className="teacher-menu-button" aria-label="Open teacher navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><MdMenu /></button>
+            <button ref={teacherMenuButtonRef} type="button" className="teacher-menu-button" aria-label="Open teacher navigation" aria-expanded={sidebarOpen} aria-haspopup="dialog" onClick={() => setSidebarOpen(true)}><MdMenu /></button>
             <div className="teacher-breadcrumb"><span>Teacher workspace</span><MdArrowForward aria-hidden="true" /><strong>{activeItem.label}</strong></div>
           </div>
           <div className="teacher-topbar-right">

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   MdSchool, MdDashboard, MdPeople, MdFactCheck, MdCurrencyRupee,
@@ -82,6 +82,8 @@ export default function LegacyParentPortal() {
   const { user, logout } = useContext(AuthContext);
   const [activeTab, setActiveTab] = useState("overview");
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const mobileMoreButtonRef = useRef(null);
+  const mobileMoreDialogRef = useRef(null);
   const [engagementStartTab, setEngagementStartTab] = useState("homework");
   const [summary, setSummary] = useState(null);
   const [children, setChildren] = useState([]);
@@ -164,15 +166,43 @@ export default function LegacyParentPortal() {
 
   useEffect(() => {
     if (!mobileMoreOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setMobileMoreOpen(false);
+    const dialog = mobileMoreDialogRef.current;
+    const getFocusableElements = () => Array.from(dialog?.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    ) || []).filter((element) => element.getClientRects().length > 0);
+    const focusable = getFocusableElements();
+    focusable[0]?.focus();
+
+    const handleDialogKeydown = (event) => {
+      if (event.key === "Escape") {
+        setMobileMoreOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = getFocusableElements();
+      if (!elements.length) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", handleDialogKeydown);
     return () => {
       document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", handleDialogKeydown);
+      mobileMoreButtonRef.current?.focus({ preventScroll: true });
     };
   }, [mobileMoreOpen]);
 
@@ -213,7 +243,7 @@ export default function LegacyParentPortal() {
             <span>{id === "overview" ? "Home" : id === "engagement" ? "Homework" : label}</span>
           </button>
         ))}
-        <button type="button" className={mobileMoreOpen || MORE_PARENT_NAV.some((item) => item.id === activeTab) ? "active" : ""} onClick={() => setMobileMoreOpen((open) => !open)} aria-expanded={mobileMoreOpen} aria-controls="parent-mobile-more">
+        <button ref={mobileMoreButtonRef} type="button" className={mobileMoreOpen || MORE_PARENT_NAV.some((item) => item.id === activeTab) ? "active" : ""} onClick={() => setMobileMoreOpen((open) => !open)} aria-expanded={mobileMoreOpen} aria-haspopup="dialog" aria-controls="parent-mobile-more">
           <MdMenu aria-hidden="true" /><span>More</span>
         </button>
       </nav>
@@ -221,7 +251,7 @@ export default function LegacyParentPortal() {
       {mobileMoreOpen && (
         <>
           <button type="button" className="legacy-parent-mobile-more-backdrop" aria-label="Close more navigation" onClick={() => setMobileMoreOpen(false)} />
-          <section className="legacy-parent-mobile-more" id="parent-mobile-more" role="dialog" aria-modal="true" aria-labelledby="parent-mobile-more-title">
+          <section ref={mobileMoreDialogRef} className="legacy-parent-mobile-more" id="parent-mobile-more" role="dialog" aria-modal="true" aria-labelledby="parent-mobile-more-title" tabIndex={-1}>
             <div className="legacy-parent-mobile-more-heading">
               <div><strong id="parent-mobile-more-title">More from your school</strong><small>Choose another family service</small></div>
               <button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Close more navigation">×</button>

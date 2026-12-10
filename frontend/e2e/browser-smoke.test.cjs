@@ -192,6 +192,15 @@ test('manually-created teacher signs in with email and password and gets a mobil
   await menuButton.click();
   await page.locator('.teacher-sidebar.is-open').waitFor();
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('.teacher-sidebar').getAttribute('aria-modal'), 'true');
+  assert.equal(await page.locator('.teacher-sidebar-close').evaluate((button) => document.activeElement === button), true,
+    'Opening teacher navigation should move focus into the drawer.');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.locator('.teacher-signout-button').evaluate((button) => document.activeElement === button), true,
+    'Shift+Tab from the first drawer control should wrap to the last control.');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('.teacher-sidebar-close').evaluate((button) => document.activeElement === button), true,
+    'Tab from the last drawer control should wrap to the first control.');
   const drawerLayers = await page.evaluate(() => ({
     drawer: Number(getComputedStyle(document.querySelector('.teacher-sidebar')).zIndex),
     backdrop: Number(getComputedStyle(document.querySelector('.teacher-sidebar-backdrop')).zIndex),
@@ -201,6 +210,8 @@ test('manually-created teacher signs in with email and password and gets a mobil
     'The open teacher drawer and backdrop must cover the fixed bottom dock: ' + JSON.stringify(drawerLayers));
   await page.locator('.teacher-sidebar-backdrop').click({ position: { x: 350, y: 420 } });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(await menuButton.evaluate((button) => document.activeElement === button), true,
+    'Closing teacher navigation should return focus to its opener.');
 
   // Use the visible, thumb-friendly dashboard actions to navigate on mobile.
   await page.locator('.teacher-quick-action.blue').first().click();
@@ -1000,9 +1011,19 @@ test('single-school parent portal opens with family-scoped child information on 
   await parentMobileNav.getByRole('button', { name: 'More' }).click();
   const moreSheet = page.getByRole('dialog', { name: 'More from your school' });
   await moreSheet.waitFor();
+  assert.equal(await moreSheet.evaluate((dialog) => dialog.contains(document.activeElement)), true,
+    'Opening parent More navigation should move focus into its dialog.');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await moreSheet.getByRole('button', { name: 'Sign out' }).evaluate((button) => document.activeElement === button), true,
+    'Shift+Tab from the first More control should wrap to Sign out.');
+  await page.keyboard.press('Tab');
+  assert.equal(await moreSheet.getByRole('button', { name: 'Close more navigation' }).evaluate((button) => document.activeElement === button), true,
+    'Tab from Sign out should wrap to the close control.');
   await moreSheet.getByRole('button', { name: 'Calendar' }).click();
   await page.getByRole('heading', { name: 'School calendar' }).first().waitFor();
   assert.equal(await moreSheet.count(), 0, 'Choosing a More destination should close the mobile sheet.');
+  assert.equal(await parentMobileNav.getByRole('button', { name: 'More' }).evaluate((button) => document.activeElement === button), true,
+    'Closing parent More navigation should return focus to its opener.');
 
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
