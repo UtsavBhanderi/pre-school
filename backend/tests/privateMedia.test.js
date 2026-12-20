@@ -11,10 +11,20 @@ const {
   verifyPrivateMediaToken,
   rewritePrivateMediaFields,
   localMediaReferenceValues,
+  privateMediaSigningSecret,
 } = require('../utils/privateMedia');
 
 const secret = 'test-secret-that-is-not-used-outside-unit-tests';
 const userId = new mongoose.Types.ObjectId().toString();
+
+test('private media signing prefers its dedicated secret and supports legacy fallback', () => {
+  assert.equal(privateMediaSigningSecret({
+    PRIVATE_MEDIA_SECRET: 'separate-private-media-secret',
+    JWT_SECRET: 'application-jwt-secret',
+  }), 'separate-private-media-secret');
+  assert.equal(privateMediaSigningSecret({ JWT_SECRET: 'legacy-jwt-secret' }), 'legacy-jwt-secret');
+  assert.equal(privateMediaSigningSecret({}), '');
+});
 
 test('recognizes private image, PDF and video paths with safe extensions', () => {
   assert.deepEqual(parsePrivateMediaReference('uploads/students/child-1.jpg'), {
