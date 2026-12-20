@@ -35,13 +35,38 @@ PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
 [[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
 case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside uploads." >&2; exit 1 ;; esac
 case "$UPLOAD_STORAGE_ROOT/" in "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside private documents." >&2; exit 1 ;; esac
+FIRST_TARGET_SYMLINK="$(find "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l -print -quit)"
+if [[ -n "$FIRST_TARGET_SYMLINK" ]]; then
+  echo "Restore stopped because a target volume already contains a symbolic link: $FIRST_TARGET_SYMLINK" >&2
+  exit 1
+fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 mkdir -p "$TMP_DIR/restore"
 
 age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$TMP_DIR/backup.tar.gz" "$BACKUP_FILE"
-tar -xzf "$TMP_DIR/backup.tar.gz" -C "$TMP_DIR/restore"
+
+# Archives are produced by this application, but validate members before
+# extraction because the age public recipient is not a trust boundary.
+ARCHIVE_MEMBERS="$TMP_DIR/archive-members.txt"
+ARCHIVE_TYPES="$TMP_DIR/archive-types.txt"
+tar -tzf "$TMP_DIR/backup.tar.gz" > "$ARCHIVE_MEMBERS"
+while IFS= read -r member; do
+  normalized="${member#./}"
+  case "$normalized" in
+    ""|.) ;;
+    /*|..|../*|*/../*|*/..) echo "Backup archive contains an unsafe path." >&2; exit 1 ;;
+    mongo.archive.gz|uploads|uploads/*|private-documents|private-documents/*) ;;
+    *) echo "Backup archive contains an unexpected path: $normalized" >&2; exit 1 ;;
+  esac
+done < "$ARCHIVE_MEMBERS"
+tar -tvzf "$TMP_DIR/backup.tar.gz" > "$ARCHIVE_TYPES"
+if awk 'substr($0, 1, 1) ~ /[lhbcp]/ { found = 1 } END { exit found ? 0 : 1 }' "$ARCHIVE_TYPES"; then
+  echo "Backup archive contains a link or special file. Restore was stopped." >&2
+  exit 1
+fi
+tar --no-same-owner --no-same-permissions -xzf "$TMP_DIR/backup.tar.gz" -C "$TMP_DIR/restore"
 
 [[ -s "$TMP_DIR/restore/mongo.archive.gz" ]] || { echo "Backup does not contain a MongoDB archive." >&2; exit 1; }
 [[ -d "$TMP_DIR/restore/uploads" && -d "$TMP_DIR/restore/private-documents" ]] || { echo "Backup does not contain both file-storage volumes." >&2; exit 1; }
