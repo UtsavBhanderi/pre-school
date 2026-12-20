@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   MdArrowBack, MdNotificationsNone, MdRefresh, MdDoneAll,
   MdOpenInNew, MdClose, MdChevronLeft, MdChevronRight,
 } from "react-icons/md";
 import { createAuthenticatedApi } from "../api.js";
+import { AuthContext } from "../context/AuthContext.jsx";
 import "../notifications.css";
 
 const api = createAuthenticatedApi();
@@ -35,6 +36,8 @@ function formatDate(value) {
 
 export default function NotificationInboxPage() {
   const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
+  const backPath = user?.role === "admin" ? "/dashboard/home" : user?.role === "teacher" ? "/teacher-dashboard" : "/parent-portal";
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
@@ -136,7 +139,7 @@ export default function NotificationInboxPage() {
     <main className="notification-inbox-page">
       <div className="notification-inbox-shell">
         <header className="notification-inbox-topbar">
-          <Link to="/" className="notification-back-link"><MdArrowBack aria-hidden="true" /> Back to school portal</Link>
+          <Link to={backPath} className="notification-back-link"><MdArrowBack aria-hidden="true" /> Back to school portal</Link>
         </header>
 
         <section className="notification-inbox-heading">
