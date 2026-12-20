@@ -57,6 +57,10 @@ function parsePrivateMediaReference(value) {
   };
 }
 
+function privateMediaSigningSecret(env = process.env) {
+  return String(env.PRIVATE_MEDIA_SECRET || env.JWT_SECRET || '');
+}
+
 function signPrivateMediaToken({ userId, type, filename, secret, authVersion = 0 }) {
   if (!secret || !userId || !Number.isInteger(authVersion) || authVersion < 0 || !isSafeMediaFilename(type, filename)) {
     throw new TypeError('A valid user, resource path and signing secret are required.');
@@ -169,6 +173,7 @@ module.exports = {
   isSafeImageFilename,
   localMediaReferenceValues,
   parsePrivateMediaReference,
+  privateMediaSigningSecret,
   signPrivateMediaToken,
   verifyPrivateMediaToken,
   rewritePrivateMediaFields,
