@@ -215,11 +215,15 @@ router.get('/file', async (req, res) => {
     const absolutePath = path.resolve(mediaRoot, claims.filename);
     if (!absolutePath.startsWith(mediaRoot + path.sep)) return res.status(400).json({ message: 'Invalid resource path.' });
 
-    const [realRoot, realFile] = await Promise.all([
+    const [rootInfo, fileInfo, realRoot, realFile] = await Promise.all([
+      fs.promises.lstat(mediaRoot),
+      fs.promises.lstat(absolutePath),
       fs.promises.realpath(mediaRoot),
       fs.promises.realpath(absolutePath),
     ]);
-    if (!realFile.startsWith(realRoot + path.sep)) return res.status(400).json({ message: 'Invalid resource path.' });
+    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || !realFile.startsWith(realRoot + path.sep)) {
+      return res.status(400).json({ message: 'Invalid resource path.' });
+    }
     const stat = await fs.promises.stat(realFile);
     if (!stat.isFile()) return res.status(404).json({ message: 'File not found.' });
 
