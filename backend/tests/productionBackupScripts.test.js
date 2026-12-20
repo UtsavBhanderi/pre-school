@@ -44,6 +44,7 @@ test('encrypted backups include MongoDB and both file-storage volumes', () => {
   assert.match(backup, /PRIVATE_DOCUMENT_STORAGE_ROOT/);
   assert.match(backup, /sha256sum/);
   assert.match(backup, /BACKUP_RETENTION_DAYS/);
+  assert.match(backup, /BACKUP_QUIESCED=YES/);
 });
 
 test('full restore requires explicit confirmation and replaces the database and both volumes', () => {
