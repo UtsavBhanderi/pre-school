@@ -151,6 +151,27 @@ test('student deletion preserves parent, academic and paid-fee history', {
     assert.equal(saved.parentEmail, 'new.parent@example.test');
   });
 
+  await t.test('ordinary profile edits cannot bypass student lifecycle history for class changes', async () => {
+    const student = await Student.create({
+      firstName: 'Class Change',
+      standard: 'ENG NR.',
+      batchYear: '2026-2027',
+      stuNo: 'DIRECT-CLASS-CHANGE-' + tag,
+    });
+
+    const response = await api('/api/students/' + student._id, {
+      method: 'PUT',
+      body: { standard: 'ENG JR.', batchYear: '2027-2028' },
+    });
+    assert.equal(response.status, 409);
+    assert.equal(response.data.code, 'STUDENT_LIFECYCLE_REQUIRED');
+
+    const unchanged = await Student.findById(student._id).lean();
+    assert.equal(unchanged.standard, 'ENG NR.');
+    assert.equal(unchanged.batchYear, '2026-2027');
+    assert.equal(unchanged.academicHistory.length, 0);
+  });
+
   await t.test('promotion, transfer, withdrawal and reactivation preserve student and fee history', async () => {
     const student = await Student.create({ firstName: 'Lifecycle', middleName: 'Test', lastName: 'Student', standard: 'ENG NR.', batchYear: '2026-2027', stuNo: 'LIFECYCLE-' + tag });
     await Fees.updateOne({ stuNo: student.stuNo }, { $set: { totalFeesPaid: 250, paymentDetails: [{ date: '11/21/2026', time: '10:00 AM', amount: 250 }] } });
