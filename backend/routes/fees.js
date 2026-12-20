@@ -2,7 +2,6 @@
 
 const express = require('express');
 const mongoose = require('mongoose');
-const nodemailer = require('nodemailer');
 const Fees = require('../models/Fee');
 const Student = require('../models/Student');
 const { safelyNotifyStudentParents } = require('../utils/notifications');
@@ -44,48 +43,11 @@ async function notifyParentsAboutFeePayments(fee, payments = []) {
         sourceType: 'fee-payment',
         sourceId: String(fee._id) + ':' + receiptKey,
         dedupeKey: 'fee-payment:' + String(fee._id) + ':' + receiptKey,
-        emailDelivery: false,
       });
     }));
   } catch (error) {
     console.error('Fee record saved, but parent in-app notification failed:', error?.name || 'fee_notification_error');
   }
-}
-
-const formatPaymentMessage = (fee) => {
-  const lastPayment = Array.isArray(fee.paymentDetails) && fee.paymentDetails.length
-    ? fee.paymentDetails[fee.paymentDetails.length - 1]
-    : null;
-
-  return [
-    `Student: ${fee.studentName || 'N/A'}`,
-    `GR No.: ${fee.stuNo || 'N/A'}`,
-    `Standard: ${fee.standard || 'N/A'}`,
-    `Standard fees: ₹${asAmount(fee.totalStandardFees)}`,
-    `Latest payment: ₹${asAmount(lastPayment?.amount)}`,
-    `Total paid: ₹${asAmount(fee.totalFeesPaid)}`,
-    `Discount: ₹${asAmount(fee.discount)}`,
-    `Remaining: ₹${calculateRemaining(fee.totalStandardFees, fee.totalFeesPaid, fee.discount)}`,
-  ].join('\n');
-};
-
-async function sendFeeEmail(fee) {
-  if (!fee?.parentEmail || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    return false;
-  }
-
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-  });
-
-  await transporter.sendMail({
-    from: process.env.EMAIL_USER,
-    to: fee.parentEmail,
-    subject: 'Pre-School fee payment update',
-    text: formatPaymentMessage(fee),
-  });
-  return true;
 }
 
 const allocateReceiptNumbers = async (count) => {
@@ -311,10 +273,6 @@ router.put('/update/:id', async (req, res) => {
         code: 'FEE_RECORD_CHANGED',
         message: 'This fee record was updated by another request. Reopen the student’s fee record before trying again.',
       });
-    }
-    if (amounts.value.totalFeesPaid > asAmount(existing.totalFeesPaid)) {
-      try { await sendFeeEmail(updatedFees); }
-      catch (emailError) { console.error('Fee record saved, but email notification failed:', emailError?.name || 'email_error'); }
     }
     if (paymentHistory) {
       const previousPaymentCount = Array.isArray(existing.paymentDetails) ? existing.paymentDetails.length : 0;
