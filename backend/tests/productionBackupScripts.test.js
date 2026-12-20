@@ -88,6 +88,79 @@ test('restore requires an existing mount and validates archive paths before extr
   assert.match(restore, /--no-same-owner --no-same-permissions/);
 });
 
+function runRestoreDatabaseValidation(configPath, manifestPath, options = {}) {
+  const restore = fs.readFileSync(scripts[1], 'utf8');
+  const newline = String.fromCharCode(10);
+  const marker = 'DATABASE_NAME="$(python3 - "$MONGO_CONFIG" "$TMP_DIR/restore/manifest.json" <<\'PY\'' + newline;
+  const start = restore.indexOf(marker);
+  const end = start >= 0 ? restore.indexOf(newline + 'PY', start + marker.length) : -1;
+  assert.ok(start >= 0 && end >= 0, 'The restore database validation Python block must exist.');
+  const pythonSource = restore.slice(start + marker.length, end);
+  return spawnSync('python3', ['-c', pythonSource, configPath, manifestPath], {
+    encoding: 'utf8',
+    env: { ...process.env, ...options.env },
+  });
+}
+
+test('same-source MongoDB restore is rejected by default and requires exact disaster-recovery confirmation', () => {
+  if (process.platform === 'win32') return;
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'preschool-restore-target-'));
+  const configPath = path.join(base, 'mongorestore.yml');
+  const manifestPath = path.join(base, 'manifest.json');
+  const sourceUri = 'mongodb+srv://production.example.test/preschool';
+  const sourceEndpointSha256 = crypto.createHash('sha256').update('production.example.test').digest('hex');
+  fs.writeFileSync(configPath, 'uri: ' + JSON.stringify(sourceUri) + String.fromCharCode(10));
+  fs.writeFileSync(manifestPath, JSON.stringify({
+    format: 'pre-school-full-backup-v1',
+    databaseName: 'preschool',
+    sourceEndpointSha256,
+    contents: ['mongo.archive.gz', 'uploads/', 'private-documents/'],
+  }));
+  try {
+    const defaultResult = runRestoreDatabaseValidation(configPath, manifestPath);
+    assert.notEqual(defaultResult.status, 0);
+    assert.match(defaultResult.stderr, /restore target matches the source MongoDB endpoint/);
+
+    const missingExactConfirmation = runRestoreDatabaseValidation(configPath, manifestPath, {
+      env: { RESTORE_ALLOW_SAME_SOURCE_ENDPOINT: 'YES', RESTORE_SAME_SOURCE_ENDPOINT_CONFIRM: 'YES' },
+    });
+    assert.notEqual(missingExactConfirmation.status, 0);
+
+    const confirmed = runRestoreDatabaseValidation(configPath, manifestPath, {
+      env: {
+        RESTORE_ALLOW_SAME_SOURCE_ENDPOINT: 'YES',
+        RESTORE_SAME_SOURCE_ENDPOINT_CONFIRM: 'RESTORE SAME SOURCE DATABASE preschool',
+      },
+    });
+    assert.equal(confirmed.status, 0, confirmed.stderr || confirmed.stdout);
+    assert.equal(confirmed.stdout.trim(), 'preschool');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('restore to a different MongoDB endpoint does not need the same-source override', () => {
+  if (process.platform === 'win32') return;
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'preschool-restore-staging-'));
+  const configPath = path.join(base, 'mongorestore.yml');
+  const manifestPath = path.join(base, 'manifest.json');
+  const sourceEndpointSha256 = crypto.createHash('sha256').update('production.example.test').digest('hex');
+  fs.writeFileSync(configPath, 'uri: ' + JSON.stringify('mongodb+srv://staging.example.test/preschool') + String.fromCharCode(10));
+  fs.writeFileSync(manifestPath, JSON.stringify({
+    format: 'pre-school-full-backup-v1',
+    databaseName: 'preschool',
+    sourceEndpointSha256,
+    contents: ['mongo.archive.gz', 'uploads/', 'private-documents/'],
+  }));
+  try {
+    const result = runRestoreDatabaseValidation(configPath, manifestPath);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(result.stdout.trim(), 'preschool');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 function runBackupStorageValidation(uploadRoot, privateRoot, maximumBytes = 1024 * 1024) {
   const backup = fs.readFileSync(scripts[0], 'utf8');
   const newline = String.fromCharCode(10);
