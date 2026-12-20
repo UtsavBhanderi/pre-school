@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Video = require('../models/Video');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { removeUnreferencedManagedMediaFile } = require('../utils/unreferencedMediaCleanup');
 
 const uploadRoot = getUploadDirectory('video');
 const videoFilePath = (file) => file ? 'uploads/video/' + file.filename : '';
@@ -62,7 +63,9 @@ exports.updateVideo = async (req, res) => {
     if (req.file) { video.filePath = videoFilePath(req.file); video.url = ''; }
     else if (req.body?.url !== undefined) { video.url = url; video.filePath = ''; }
     await video.save();
-    if (previousFilePath && (req.file || (req.body?.url !== undefined && video.url))) await removeManagedUploadFile(uploadRoot, previousFilePath);
+    if (previousFilePath && (req.file || (req.body?.url !== undefined && video.url))) {
+      await removeUnreferencedManagedMediaFile({ Model: Video, fields: ['filePath', 'url'], uploadRoot, reference: previousFilePath, type: 'video' });
+    }
     return res.json(video);
   } catch (error) {
     await removeManagedUploadFile(uploadRoot, req.file?.path);
@@ -76,7 +79,9 @@ exports.deleteVideo = async (req, res) => {
   try {
     const video = await Video.findByIdAndDelete(req.params.id);
     if (!video) return res.status(404).json({ message: 'Video resource not found.' });
-    if (video.filePath) await removeManagedUploadFile(uploadRoot, video.filePath);
+    if (video.filePath) {
+      await removeUnreferencedManagedMediaFile({ Model: Video, fields: ['filePath', 'url'], uploadRoot, reference: video.filePath, type: 'video' });
+    }
     return res.json({ message: 'Video resource deleted successfully.' });
   } catch (error) {
     console.error('Video resource deletion failed:', error?.name || 'database_error');
