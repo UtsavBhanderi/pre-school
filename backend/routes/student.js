@@ -22,6 +22,7 @@ const { STUDENT_PROFILE_FIELDS, pickProfileFields } = require('../utils/legacyPr
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { getUploadDirectory } = require('../utils/uploadStorage');
 const { profileUploadRateLimit } = require('../middleware/uploadRateLimits');
+const { removeUnreferencedProfilePhotos } = require('../utils/profilePhotoCleanup');
 const uploadRoot = getUploadDirectory('students');
 
 async function cleanupRequestUploads(req) {
@@ -193,7 +194,7 @@ router.put('/:id', profileUploadRateLimit, upload.fields([
       return res.status(400).json({ message: 'No supported student details were provided to update.' });
     }
 
-    const currentStudent = await Student.findById(req.params.id).select('standard batchYear').lean();
+    const currentStudent = await Student.findById(req.params.id).select('standard batchYear studentPhoto motherPhoto fatherPhoto').lean();
     if (!currentStudent) {
       await cleanupRequestUploads(req);
       return res.status(404).json({ message: 'Student not found.' });
@@ -226,6 +227,14 @@ router.put('/:id', profileUploadRateLimit, upload.fields([
     );
 
     if (!student) { await cleanupRequestUploads(req); return res.status(404).json({ message: 'Student not found.' }); }
+    await removeUnreferencedProfilePhotos({
+      Model: Student,
+      profileId: student._id,
+      oldRecord: currentStudent,
+      newRecord: student,
+      fields: ['studentPhoto', 'motherPhoto', 'fatherPhoto'],
+      type: 'students',
+    }).catch((cleanupError) => console.error('Student photo cleanup deferred:', cleanupError?.name || 'cleanup_error'));
     return res.status(200).json({ message: 'Student updated successfully', student });
   } catch (error) {
     await cleanupRequestUploads(req);
@@ -390,7 +399,7 @@ router.delete('/:id', async (req, res) => {
     return res.status(400).json({ message: 'Invalid student ID.' });
   }
   try {
-    const student = await Student.findById(req.params.id).select('stuNo marks').lean();
+    const student = await Student.findById(req.params.id).select('stuNo marks studentPhoto motherPhoto fatherPhoto').lean();
     if (!student) return res.status(404).json({ message: 'Student not found.' });
 
     const [parentAccess, linkedReport, linkedDocuments] = await Promise.all([
@@ -459,7 +468,15 @@ router.delete('/:id', async (req, res) => {
     if (!deletedStudent) {
       return res.status(409).json({ message: 'The student record changed while it was being deleted. Refresh and try again.' });
     }
-    return res.json({ message: 'Unused student record and unpaid fee schedule deleted.' });
+    await removeUnreferencedProfilePhotos({
+      Model: Student,
+      profileId: student._id,
+      oldRecord: student,
+      newRecord: null,
+      fields: ['studentPhoto', 'motherPhoto', 'fatherPhoto'],
+      type: 'students',
+    }).catch((cleanupError) => console.error('Deleted student photo cleanup deferred:', cleanupError?.name || 'cleanup_error'));
+    return res.json({ message: 'Unused student record, unpaid fee schedule and unreferenced profile photos deleted.' });
   } catch (error) {
     console.error('Student deletion failed:', error?.name || 'database_error');
     return res.status(500).json({ message: 'Unable to delete student record.' });
