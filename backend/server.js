@@ -123,7 +123,7 @@ app.use(cors({
 // Ensure persistent upload and private-document folders exist regardless of
 // the directory used to launch Node. Production must point these at mounted,
 // writable persistent volumes rather than an ephemeral deployment filesystem.
-ensureUploadDirectoriesSync();
+if (process.env.NODE_ENV !== 'production') ensureUploadDirectoriesSync();
 
 // Gallery, school photos, PDFs and video files are delivered through short-lived, authorization-checked links.
 
@@ -249,6 +249,7 @@ async function startServer() {
     throw new Error(`Missing required environment variable(s): ${missing.join(', ')}. Configure backend/.env.`);
   }
 
+  ensureUploadDirectoriesSync();
   const storage = await checkUploadStorage();
   if (!storage.ready) {
     const unavailable = storage.directories.filter((item) => !item.writable).map((item) => item.name);
