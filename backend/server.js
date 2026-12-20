@@ -75,31 +75,6 @@ const accountRegistrationRateLimit = createRateLimiter({
   max: 20,
   message: 'Too many account-creation attempts. Please try again later.',
 });
-const userUploadKey = (req) => 'user:' + String(req.user?._id || req.ip || 'unknown');
-const profileUploadRateLimit = createRateLimiter({
-  windowMs: 60 * 60 * 1000,
-  max: 60,
-  keyGenerator: userUploadKey,
-  message: 'Too many profile photo uploads. Please wait before trying again.',
-});
-const resourceUploadRateLimit = createRateLimiter({
-  windowMs: 60 * 60 * 1000,
-  max: 30,
-  keyGenerator: userUploadKey,
-  message: 'Too many learning-resource uploads. Please wait before trying again.',
-});
-const videoUploadRateLimit = createRateLimiter({
-  windowMs: 60 * 60 * 1000,
-  max: 8,
-  keyGenerator: userUploadKey,
-  message: 'Too many large video uploads. Please wait before trying again.',
-});
-const privateDocumentUploadRateLimit = createRateLimiter({
-  windowMs: 60 * 60 * 1000,
-  max: 20,
-  keyGenerator: userUploadKey,
-  message: 'Too many private document uploads. Please wait before trying again.',
-});
 const passwordResetRateLimit = createRateLimiter({
   windowMs: 60 * 60 * 1000,
   max: 5,
@@ -183,14 +158,14 @@ app.use('/api/dailyWorkReport', auth, legacySingleTenantOnly, staffOnly, dailyWo
 app.use('/api/announcements', auth, legacySingleTenantOnly, announcementsRoutes);
 
 // Legacy school-management APIs require an authenticated administrator. Local private media URLs are signed by the response middleware.
-app.use('/api/gallery', auth, legacySingleTenantOnly, adminOnly, resourceUploadRateLimit, privateMediaResponse, galleryRoutes);
-app.use('/api/pdfs', auth, legacySingleTenantOnly, adminOnly, resourceUploadRateLimit, privateMediaResponse, pdfRoutes);
-app.use('/api/videos', auth, legacySingleTenantOnly, adminOnly, videoUploadRateLimit, privateMediaResponse, videoRoutes);
+app.use('/api/gallery', auth, legacySingleTenantOnly, adminOnly, privateMediaResponse, galleryRoutes);
+app.use('/api/pdfs', auth, legacySingleTenantOnly, adminOnly, privateMediaResponse, pdfRoutes);
+app.use('/api/videos', auth, legacySingleTenantOnly, adminOnly, privateMediaResponse, videoRoutes);
 app.use('/api/fees', auth, legacySingleTenantOnly, adminOnly, feesRoutes);
 app.use('/api/admin/overview', auth, legacySingleTenantOnly, adminOnly, adminOverviewRoutes);
-app.use('/api/students', auth, legacySingleTenantOnly, adminOnly, profileUploadRateLimit, privateMediaResponse, studentRoutes);
-app.use('/api/student-documents', auth, legacySingleTenantOnly, adminOnly, privateDocumentUploadRateLimit, studentDocumentsRoutes);
-app.use('/api/teachers', auth, legacySingleTenantOnly, adminOnly, profileUploadRateLimit, privateMediaResponse, teacherRoutes);
+app.use('/api/students', auth, legacySingleTenantOnly, adminOnly, privateMediaResponse, studentRoutes);
+app.use('/api/student-documents', auth, legacySingleTenantOnly, adminOnly, studentDocumentsRoutes);
+app.use('/api/teachers', auth, legacySingleTenantOnly, adminOnly, privateMediaResponse, teacherRoutes);
 app.use('/api/userDetailsself', auth, legacySingleTenantOnly, adminOnly, userDetailsRoutes);
 app.use('/api/reportCard', auth, legacySingleTenantOnly, adminOnly, reportCardRoutes);
 app.use('/api/subjects', auth, legacySingleTenantOnly, adminOnly, subjectRoutes);
