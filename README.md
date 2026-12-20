@@ -96,7 +96,7 @@ Production uploads must live on durable storage that survives an application res
 - `UPLOAD_STORAGE_ROOT`: persistent volume for student/teacher photos, gallery images, PDFs and videos.
 - `PRIVATE_DOCUMENT_STORAGE_ROOT`: a separate private persistent volume for student documents. Do not place it inside the regular uploads volume or expose it through a web server.
 
-The API uses UUID filenames, checks file signatures, enforces per-account upload limits, keeps student documents outside the regular upload root and checks all six storage directories for write access. `/api/ready` reports storage readiness without disclosing the absolute paths. A writable directory alone does not prove that a hosting provider mounted persistent storage: verify the actual volume attachment in the hosting control panel before opening the school portal.
+The API uses UUID filenames, checks file signatures, enforces per-account upload limits, stores uploaded files with owner-only permissions, keeps student documents outside the regular upload root and checks all six storage directories for write access. `/api/ready` reports storage readiness without disclosing the absolute paths. Run one backend instance with both volumes attached, or mount the same shared volumes at the same paths in every replica; separate local disks on different replicas are not safe for private media. A writable directory alone does not prove that a hosting provider mounted persistent storage: verify the actual volume attachment in the hosting control panel before opening the school portal.
 
 ### Move existing uploads to the persistent volumes
 
@@ -130,7 +130,7 @@ cd backend
 BACKUP_QUIESCED=YES npm run backup:production
 ```
 
-The script creates an encrypted archive containing a MongoDB dump and both file volumes, then writes a SHA-256 checksum. Copy the encrypted backup off-host (for example to a separately secured object-storage bucket) and configure a daily schedule with your hosting platform or system scheduler. Keep the age identity separate from the backup destination. Run backups during a maintenance window with uploads paused, or use consistent filesystem snapshots, so the database dump and file snapshot represent the same point in time.
+The script creates an encrypted archive containing a MongoDB dump and both file volumes, then writes a SHA-256 checksum. `BACKUP_QUIESCED=YES` is an operator acknowledgement only; it does not pause the API or take a snapshot. Stop school writes for the backup window or use a consistent database/filesystem snapshot before setting that flag. Copy the encrypted backup off-host (for example to a separately secured object-storage bucket) and configure a daily schedule with your hosting platform or system scheduler. Keep the age identity separate from the backup destination.
 
 A full restore is destructive to the selected database and replaces both file volumes. Use a dedicated maintenance window and verify that `MONGO_URI` points at the intended target before running it:
 
