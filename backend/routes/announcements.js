@@ -4,6 +4,7 @@ const express = require('express');
 const Announcement = require('../models/Announcement');
 const adminOnly = require('../middleware/adminOnly');
 const { audiencesForAnnouncementRole } = require('../utils/announcementAudience');
+const { safelyNotifyAudience } = require('../utils/notifications');
 const router = express.Router();
 
 router.get('/', async (req, res) => {
@@ -46,6 +47,17 @@ router.post('/', adminOnly, async (req, res) => {
   if (Number.isNaN(startsAt.getTime()) || (expiresAt && Number.isNaN(expiresAt.getTime())) || (expiresAt && expiresAt <= startsAt)) return res.status(400).json({ message: 'Check the notice dates.' });
   try {
     const notice = await Announcement.create({ title, message, audience, priority, startsAt, expiresAt, createdBy: req.user._id, createdByName: req.user.username || '' });
+    await safelyNotifyAudience({
+      audience,
+      category: 'announcement',
+      title,
+      message: message.slice(0, 450),
+      href: '/dashboard/notices',
+      priority,
+      sourceType: 'announcement',
+      sourceId: String(notice._id),
+      availableAt: startsAt,
+    });
     return res.status(201).json({ message: 'School notice published.', announcement: notice });
   } catch (error) {
     console.error('Unable to publish school notice:', error);
