@@ -2,15 +2,18 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
+const crypto = require('crypto');
 const { getAllVideos, createVideo, updateVideo, deleteVideo } = require('../controllers/videoController');
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
+const { getUploadDirectory } = require('../utils/uploadStorage');
+const videoUploadRoot = getUploadDirectory('video');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '../uploads/video'));
+    cb(null, videoUploadRoot);
   },
   filename: (req, file, cb) => {
-    cb(null, `${Date.now()}${path.extname(path.basename(file.originalname))}`);
+    cb(null, crypto.randomUUID() + path.extname(file.originalname || '').toLowerCase());
   }
 });
 
