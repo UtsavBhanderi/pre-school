@@ -1,17 +1,20 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const crypto = require('crypto');
 const { addPhoto, getPhotos, updatePhoto, deletePhoto, updateSequence } = require('../controllers/galleryController');
 
 const router = express.Router();
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
+const { getUploadDirectory } = require('../utils/uploadStorage');
+const galleryUploadRoot = getUploadDirectory('gallery');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '../uploads/gallery'));
+    cb(null, galleryUploadRoot);
   },
   filename: (req, file, cb) => {
-    cb(null, `${Date.now()}-${path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_')}`);
+    cb(null, crypto.randomUUID() + path.extname(file.originalname || '').toLowerCase());
   },
 });
 
