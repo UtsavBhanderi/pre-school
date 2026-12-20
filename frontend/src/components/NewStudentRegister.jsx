@@ -1852,6 +1852,8 @@ const NewStudentRegister = () => {
                                             className="form-select"
                                             id="standard"
                                             required={!isEdit}
+                                            disabled={isEdit}
+                                            aria-describedby={isEdit ? "student-class-edit-help" : undefined}
                                         >
                                             <option value="">
                                                 Select Standard
@@ -1868,6 +1870,11 @@ const NewStudentRegister = () => {
                                                 )
                                             )}
                                         </select>
+                                        {isEdit && (
+                                            <div id="student-class-edit-help" className="form-text">
+                                                To promote or transfer this student, use the Student lifecycle panel. This keeps the academic history accurate.
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="mb-3 col-md-4">
