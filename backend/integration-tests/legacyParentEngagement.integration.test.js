@@ -170,6 +170,29 @@ test('single-school parent engagement supports homework, private messages and po
     assert.ok(!outsiderInbox.data.notifications.some((item) => item.sourceType === 'attendance-absence'));
   });
 
+  await t.test('teacher daily work report submissions notify school administrators', async () => {
+    const submitted = await api('/api/dailyWorkReport', {
+      token: teacherToken,
+      method: 'POST',
+      body: {
+        TimeIn: '08:00',
+        TimeOut: '12:00',
+        subject: 'Story Time',
+        standard: 'Nursery',
+        dailyWorkReport: 'Completed story reading and classroom activities.',
+        totalStudents: 12,
+      },
+    });
+    assert.equal(submitted.status, 201);
+    const adminInbox = await api('/api/notifications', { token: adminToken });
+    assert.ok(adminInbox.data.notifications.some((item) =>
+      item.category === 'daily_work_report'
+      && item.sourceType === 'daily-work-report'
+      && item.sourceId === String(submitted.data.report._id)
+      && item.message.includes('Nursery')
+    ));
+  });
+
   await t.test('staff publishes class homework and parents see only linked children', async () => {
     const published = await api('/api/school-engagement/staff/homework', {
       token: adminToken, method: 'POST',
