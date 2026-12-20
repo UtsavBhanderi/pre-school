@@ -52,6 +52,15 @@ function readFileHeader(filePath) {
   }
 }
 
+async function secureUploadFiles(files) {
+  // All school media and documents are private application-managed files.
+  // Keep the inode unreadable to other local users regardless of the host umask.
+  await Promise.all(files.map(async (file) => {
+    if (!file?.path) throw new TypeError('An uploaded file path is required.');
+    await fs.promises.chmod(file.path, 0o600);
+  }));
+}
+
 function verifyUploadContent(directory) {
   if (!EXTENSIONS[directory]) throw new TypeError('A supported upload directory is required.');
   return async function verifyRequestUploads(req, res, next) {
@@ -59,18 +68,27 @@ function verifyUploadContent(directory) {
     if (!files.length) return next();
 
     let invalidFile = false;
+    let permissionError = false;
     try {
       invalidFile = files.some((file) => !matchesUploadSignature(
         directory,
         file.originalname || file.filename,
         readFileHeader(file.path),
       ));
+      if (!invalidFile) await secureUploadFiles(files);
     } catch {
-      invalidFile = true;
+      permissionError = !invalidFile;
+      invalidFile = invalidFile || permissionError;
     }
 
     if (!invalidFile) return next();
     await Promise.all(files.map((file) => fs.promises.unlink(file.path).catch(() => {})));
+    if (permissionError) {
+      return res.status(500).json({
+        code: 'UPLOAD_STORAGE_PERMISSION_FAILED',
+        message: 'The uploaded file could not be stored with secure file permissions. Please contact the school administrator.',
+      });
+    }
     const typeLabel = directory === 'student-documents' ? 'supported student document' : directory === 'pdf' ? 'PDF document' : directory === 'video' ? 'supported video format' : 'supported image format';
     return res.status(415).json({
       code: 'UPLOAD_CONTENT_TYPE_MISMATCH',
@@ -79,4 +97,4 @@ function verifyUploadContent(directory) {
   };
 }
 
-module.exports = { matchesUploadSignature, verifyUploadContent };
+module.exports = { matchesUploadSignature, secureUploadFiles, verifyUploadContent };
