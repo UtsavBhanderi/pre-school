@@ -17,7 +17,9 @@ test('notification email is explicitly disabled unless the school enables it', (
 });
 
 test('SMTP readiness requires host, credentials and a sender address', () => {
-  assert.equal(getSmtpConfiguration({ SMTP_HOST: 'smtp.example.test', EMAIL_USER: 'school@example.test', EMAIL_PASS: 'secret' }).configured, false);
+  const fallbackSender = getSmtpConfiguration({ SMTP_HOST: 'smtp.example.test', EMAIL_USER: 'school@example.test', EMAIL_PASS: 'secret' });
+  assert.equal(fallbackSender.configured, true);
+  assert.equal(fallbackSender.from, 'school@example.test');
   const config = getSmtpConfiguration({
     SMTP_HOST: 'smtp.example.test', SMTP_PORT: '465', EMAIL_USER: 'school@example.test',
     EMAIL_PASS: 'secret', EMAIL_FROM: 'Preschool <school@example.test>',
