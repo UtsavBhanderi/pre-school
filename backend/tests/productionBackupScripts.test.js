@@ -23,6 +23,22 @@ test('production backup and restore scripts have valid Bash syntax', (t) => {
   }
 });
 
+test('embedded backup and restore Python blocks parse without syntax errors', (t) => {
+  if (process.platform === 'win32') return t.skip('Production backup scripts run on Linux hosts.');
+  const python = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: '', encoding: 'utf8' });
+  assert.equal(python.error, undefined, python.error?.message);
+  for (const scriptPath of scripts.slice(0, 2)) {
+    const source = fs.readFileSync(scriptPath, 'utf8');
+    const blocks = [...source.matchAll(/<<'PY'\\n([\\s\\S]*?)\\nPY/g)].map((match) => match[1]);
+    assert.ok(blocks.length > 0, 'Expected embedded Python blocks in ' + path.basename(scriptPath));
+    for (const block of blocks) {
+      const result = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: block, encoding: 'utf8' });
+      assert.equal(result.error, undefined, result.error?.message);
+      assert.equal(result.status, 0, result.stderr || 'Embedded Python syntax check failed in ' + path.basename(scriptPath));
+    }
+  }
+});
+
 test('volume migration is explicitly confirmed, non-destructive and skips symlinks', () => {
   const migration = fs.readFileSync(scripts[2], 'utf8');
   assert.match(migration, /STORAGE_MIGRATION_CONFIRM=YES/);
@@ -59,9 +75,10 @@ test('restore requires an existing mount and validates archive paths before extr
 
 function runBackupStorageValidation(uploadRoot, privateRoot, maximumBytes = 1024 * 1024) {
   const backup = fs.readFileSync(scripts[0], 'utf8');
-  const marker = "python3 - \"$UPLOAD_STORAGE_ROOT\" \"$PRIVATE_DOCUMENT_STORAGE_ROOT\" \"$BACKUP_MAX_UPLOAD_BYTES\" <<'PY'\\n";
+  const newline = String.fromCharCode(10);
+  const marker = "python3 - \"$UPLOAD_STORAGE_ROOT\" \"$PRIVATE_DOCUMENT_STORAGE_ROOT\" \"$BACKUP_MAX_UPLOAD_BYTES\" <<'PY'" + newline;
   const start = backup.indexOf(marker);
-  const end = start >= 0 ? backup.indexOf('\\nPY', start + marker.length) : -1;
+  const end = start >= 0 ? backup.indexOf(newline + 'PY', start + marker.length) : -1;
   assert.ok(start >= 0 && end >= 0, 'The backup preflight Python block must exist.');
   const pythonSource = backup.slice(start + marker.length, end);
   return spawnSync('python3', ['-c', pythonSource, uploadRoot, privateRoot, String(maximumBytes)], { encoding: 'utf8' });
@@ -96,7 +113,7 @@ test('backup preflight rejects invalid private document names, unsafe paths and 
     assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
     fs.rmSync(path.join(privateDocs, 'not-a-uuid.pdf'));
 
-    fs.writeFileSync(path.join(uploads, 'back\\\\slash.jpg'), 'photo');
+    fs.writeFileSync(path.join(uploads, 'back\\slash.jpg'), 'photo');
     assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
     fs.rmSync(path.join(uploads, 'back\\\\slash.jpg'));
 
@@ -112,8 +129,8 @@ test('backup and restore keep MongoDB credentials out of command-line arguments'
   const restore = fs.readFileSync(scripts[1], 'utf8');
   assert.match(backup, /mongodump.*--config/);
   assert.match(restore, /mongorestore --config/);
-  const dumpCommand = backup.split('\\n').find((line) => line.includes('--archive=') && line.includes('mongodump')) || '';
-  const restoreCommand = restore.split('\\n').find((line) => line.startsWith('mongorestore ')) || '';
+  const dumpCommand = backup.split(String.fromCharCode(10)).find((line) => line.includes('--archive=') && line.includes('mongodump')) || '';
+  const restoreCommand = restore.split(String.fromCharCode(10)).find((line) => line.startsWith('mongorestore ')) || '';
   assert.doesNotMatch(dumpCommand, /--uri=/);
   assert.doesNotMatch(restoreCommand, /--uri=/);
   assert.match(backup, /sourceEndpointSha256/);
