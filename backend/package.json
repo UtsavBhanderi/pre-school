@@ -13,8 +13,8 @@
     "migration:media": "node legacyMediaMigration.js",
     "migration:media-verify": "node legacyMediaVerification.js",
     "subscription:manage": "node scripts/manageSaasSubscription.js",
-    "backup:production": "bash scripts/backup-production.sh",
-    "restore:production": "bash scripts/restore-production.sh"
+    "backup:production": "node scripts/runProductionStorageCommand.js backup",
+    "restore:production": "node scripts/runProductionStorageCommand.js restore"
   },
   "keywords": [],
   "author": "",
