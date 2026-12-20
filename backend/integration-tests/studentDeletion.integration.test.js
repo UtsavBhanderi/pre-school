@@ -3,6 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 
@@ -18,6 +21,9 @@ test('student deletion preserves parent, academic and paid-fee history', {
   process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-only-secret-at-least-32-characters';
   process.env.MONGO_URI = isolatedUri;
   process.env.NODE_ENV = 'test';
+  const temporaryStorageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'school-student-upload-test-'));
+  process.env.UPLOAD_STORAGE_ROOT = path.join(temporaryStorageRoot, 'uploads');
+  process.env.PRIVATE_DOCUMENT_STORAGE_ROOT = path.join(temporaryStorageRoot, 'private-documents');
 
   const { app } = require('../server');
   const User = require('../models/User');
@@ -48,13 +54,14 @@ test('student deletion preserves parent, academic and paid-fee history', {
   );
 
   async function api(pathname, { method = 'GET', body } = {}) {
+    const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
     const response = await fetch(new URL(pathname, 'http://127.0.0.1:' + server.address().port), {
       method,
       headers: {
         'x-auth-token': token,
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(body !== undefined && !multipart ? { 'content-type': 'application/json' } : {}),
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: multipart ? body : JSON.stringify(body) } : {}),
     });
     const text = await response.text();
     let data;
@@ -68,6 +75,20 @@ test('student deletion preserves parent, academic and paid-fee history', {
       new Promise((resolve) => server.close(resolve)),
     ]);
     await mongoose.disconnect();
+  });
+
+  await t.test('invalid student admission removes uploaded photos from the storage volume', async () => {
+    const uploadDirectory = path.join(process.env.UPLOAD_STORAGE_ROOT, 'students');
+    const filesBefore = await fs.readdir(uploadDirectory);
+    const form = new FormData();
+    form.set('standard', 'ENG NR.');
+    form.set('studentPhoto', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0x00])], { type: 'image/jpeg' }), 'rejected-student.jpg');
+
+    const response = await api('/api/students', { method: 'POST', body: form });
+    assert.equal(response.status, 400);
+    assert.match(response.data.message, /first name is required/i);
+    const filesAfter = await fs.readdir(uploadDirectory);
+    assert.deepEqual(filesAfter.sort(), filesBefore.sort(), 'Rejected admission must not leave an orphan photo in storage.');
   });
 
   await t.test('student profile returns linked academic reports and working attendance history', async () => {
