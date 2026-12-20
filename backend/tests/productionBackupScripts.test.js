@@ -9,6 +9,7 @@ const { spawnSync } = require('child_process');
 const scripts = [
   path.join(__dirname, '../scripts/backup-production.sh'),
   path.join(__dirname, '../scripts/restore-production.sh'),
+  path.join(__dirname, '../scripts/migrate-storage-to-volume.sh'),
 ];
 
 test('production backup and restore scripts have valid Bash syntax', (t) => {
@@ -20,6 +21,13 @@ test('production backup and restore scripts have valid Bash syntax', (t) => {
   }
 });
 
+test('volume migration is explicitly confirmed, non-destructive and skips symlinks', () => {
+  const migration = fs.readFileSync(scripts[2], 'utf8');
+  assert.match(migration, /STORAGE_MIGRATION_CONFIRM=YES/);
+  assert.match(migration, /--ignore-existing/);
+  assert.match(migration, /--no-links/);
+  assert.doesNotMatch(migration, /--delete/);
+});
 test('encrypted backups include MongoDB and both file-storage volumes', () => {
   const backup = fs.readFileSync(scripts[0], 'utf8');
   assert.match(backup, /mongodump/);
