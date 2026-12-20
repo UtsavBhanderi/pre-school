@@ -5,6 +5,8 @@ set -euo pipefail
 : "${UPLOAD_STORAGE_ROOT:?Set UPLOAD_STORAGE_ROOT to the persistent upload volume.}"
 : "${PRIVATE_DOCUMENT_STORAGE_ROOT:?Set PRIVATE_DOCUMENT_STORAGE_ROOT to the private document volume.}"
 : "${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public recipient key.}"
+: "${BACKUP_QUIESCED:?Set BACKUP_QUIESCED=YES after pausing school writes or taking consistent filesystem snapshots.}"
+[[ "$BACKUP_QUIESCED" == "YES" ]] || { echo "Backup requires BACKUP_QUIESCED=YES." >&2; exit 1; }
 
 BACKUP_OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-$HOME/pre-school-backups}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
@@ -55,7 +57,7 @@ cp -a "$PRIVATE_DOCUMENT_STORAGE_ROOT/." "$TMP_DIR/bundle/private-documents/"
 
 tar -czf "$TMP_DIR/pre-school-backup.tar.gz" -C "$TMP_DIR/bundle" .
 BACKUP_FILE="$BACKUP_OUTPUT_DIR/pre-school-$STAMP.tar.gz.age"
-TEMP_BACKUP="$BACKUP_OUTPUT_DIR/.pre-school-$STAMP.tar.gz.age.tmp.$"
+TEMP_BACKUP="$BACKUP_OUTPUT_DIR/.pre-school-$STAMP.tar.gz.age.tmp.$$.$RANDOM"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TEMP_BACKUP" "$TMP_DIR/pre-school-backup.tar.gz"
 chmod 600 "$TEMP_BACKUP"
 mv -f "$TEMP_BACKUP" "$BACKUP_FILE"
