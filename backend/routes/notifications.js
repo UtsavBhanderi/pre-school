@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const NotificationDelivery = require('../models/NotificationDelivery');
 const NotificationPreference = require('../models/NotificationPreference');
-const { isNotificationEmailEnabled, getSmtpConfiguration } = require('../utils/notificationEmail');
+const { isNotificationEmailEnabled, getSmtpConfiguration, isValidEmailAddress, buildNotificationEmail, sendNotificationEmail } = require('../utils/notificationEmail');
 
 const router = express.Router();
 
@@ -68,6 +68,40 @@ router.patch('/preferences', async (req, res) => {
   }
 });
 
+router.post('/test-email', async (req, res) => {
+  if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can test the school email connection.' });
+  const recipient = String(req.user.email || '').trim().toLowerCase();
+  if (!isValidEmailAddress(recipient)) {
+    return res.status(400).json({ message: 'Add a valid email address to this administrator account before testing email.' });
+  }
+  if (!getSmtpConfiguration().configured) {
+    return res.status(409).json({ message: 'SMTP is not fully configured. Add the SMTP host, port, username, password and sender address first.' });
+  }
+  try {
+    const email = buildNotificationEmail({
+      title: 'Your school email connection is working',
+      message: 'This is a test email requested from the school administrator dashboard. Automatic school notifications remain controlled by NOTIFICATION_EMAIL_ENABLED.',
+      href: '/dashboard/notification-delivery',
+    });
+    const result = await sendNotificationEmail({
+      recipient,
+      subject: 'Preschool email configuration test',
+      text: email.text,
+      html: email.html,
+    });
+    if (!result.sent) {
+      return res.status(result.permanent ? 409 : 503).json({
+        message: 'The SMTP provider did not accept the test email. Check the SMTP settings and try again.',
+        code: result.reason || 'SMTP_TEST_FAILED',
+      });
+    }
+    return res.json({ message: 'The SMTP provider accepted the test email for ' + maskEmail(recipient) + '.', messageId: result.messageId || '' });
+  } catch (error) {
+    console.error('School email configuration test failed:', error?.name || 'smtp_test_error');
+    return res.status(503).json({ message: 'The test email could not be sent. Check the SMTP settings and try again.' });
+  }
+});
+
 router.get('/deliveries', async (req, res) => {
   if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can view delivery status.' });
   try {
@@ -87,6 +121,8 @@ router.get('/deliveries', async (req, res) => {
     counts.forEach((item) => { if (Object.prototype.hasOwnProperty.call(summary, item._id)) summary[item._id] = item.count; });
     return res.json({
       summary,
+      emailNotificationsEnabled: isNotificationEmailEnabled(),
+      smtpConfigured: getSmtpConfiguration().configured,
       deliveries: deliveries.map((item) => ({
         id: String(item._id),
         channel: item.channel,
