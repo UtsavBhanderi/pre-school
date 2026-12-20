@@ -206,10 +206,13 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   try {
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const password = String(req.body.password || '');
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!email || !password) {
       return res.status(400).json({ message: 'Email and password are required.' });
+    }
+    if (email.length > 254 || password.length > 128) {
+      return res.status(400).json({ message: 'Email or password is too long.' });
     }
 
     const user = await User.findOne({ email });
