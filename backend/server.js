@@ -173,13 +173,19 @@ app.use('/api/docx', auth, legacySingleTenantOnly, adminOnly, reportDocxRoutes);
 app.use('/api/events', auth, legacySingleTenantOnly, adminOnly, eventRoutes);
 app.use('/api/attendance', auth, legacySingleTenantOnly, staffOnly, attendanceRoutes);
 
+const readinessRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many readiness probes from this network. Please retry shortly.',
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
 // Readiness is distinct from liveness so a load balancer can stop routing
 // database-backed requests when MongoDB is disconnected or still connecting.
-app.get('/api/ready', async (req, res) => {
+app.get('/api/ready', readinessRateLimit, async (req, res) => {
   const databaseReady = mongoose.connection.readyState === 1;
   let storage;
   try {
