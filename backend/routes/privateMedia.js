@@ -221,7 +221,7 @@ router.get('/file', async (req, res) => {
       fs.promises.realpath(mediaRoot),
       fs.promises.realpath(absolutePath),
     ]);
-    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || !realFile.startsWith(realRoot + path.sep)) {
+    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || realRoot !== mediaRoot || !realFile.startsWith(realRoot + path.sep)) {
       return res.status(400).json({ message: 'Invalid resource path.' });
     }
     const stat = await fs.promises.stat(realFile);
