@@ -100,6 +100,16 @@ test('class subject configuration is validated and locked after academic history
     assert.equal(accepted.status, 201);
     assert.deepEqual(accepted.data.subjects, tenSubjects);
 
+    const invalidModel = new Subject({
+      standard: 'SCHEMA OVER LIMIT',
+      subjects: [...tenSubjects, 'Eleventh Subject'],
+    });
+    await assert.rejects(
+      () => invalidModel.validate(),
+      (error) => error.name === 'ValidationError',
+      'The Mongoose model must enforce the same ten-subject limit as the API.',
+    );
+
     const rejected = await api('/api/subjects', {
       method: 'POST',
       body: { standard: 'OVER LIMIT CLASS', subjects: [...tenSubjects, 'Eleventh Subject'] },
