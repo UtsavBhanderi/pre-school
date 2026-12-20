@@ -18,9 +18,29 @@ const validProductionConfig = {
   EMAIL_USER: 'noreply@example.com',
   EMAIL_PASS: 'production-mail-password',
   EMAIL_FROM: 'School Office <noreply@example.com>',
+  UPLOAD_STORAGE_ROOT: '/var/lib/pre-school/uploads',
+  PRIVATE_DOCUMENT_STORAGE_ROOT: '/var/lib/pre-school/private-documents',
 };
 
 test('valid production configuration passes all required secret, origin and delivery checks', () => {
+  assert.deepEqual(validateProductionConfig(validProductionConfig), []);
+});
+
+test('production configuration requires absolute, separate persistent upload and private document roots', () => {
+  const relative = validateProductionConfig({
+    ...validProductionConfig,
+    UPLOAD_STORAGE_ROOT: 'uploads',
+    PRIVATE_DOCUMENT_STORAGE_ROOT: 'private-documents',
+  });
+  assert.ok(relative.some((error) => error.includes('UPLOAD_STORAGE_ROOT')));
+  assert.ok(relative.some((error) => error.includes('PRIVATE_DOCUMENT_STORAGE_ROOT')));
+
+  const overlapping = validateProductionConfig({
+    ...validProductionConfig,
+    PRIVATE_DOCUMENT_STORAGE_ROOT: '/var/lib/pre-school/uploads/private',
+  });
+  assert.ok(overlapping.some((error) => error.includes('separate, non-overlapping')));
+
   assert.deepEqual(validateProductionConfig(validProductionConfig), []);
 });
 
