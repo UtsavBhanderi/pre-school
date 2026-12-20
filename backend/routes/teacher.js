@@ -46,6 +46,7 @@ const { escapeRegExp } = require('../utils/legacyTeacherClass');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { getUploadDirectory } = require('../utils/uploadStorage');
 const { profileUploadRateLimit } = require('../middleware/uploadRateLimits');
+const { removeUnreferencedProfilePhotos } = require('../utils/profilePhotoCleanup');
 const uploadRoot = getUploadDirectory('teachers');
 
 async function cleanupRequestUploads(req) {
@@ -160,12 +161,25 @@ router.put('/:id', profileUploadRateLimit, upload.fields([
             return res.status(400).json({ message: 'No supported teacher details were provided to update.' });
         }
 
+        const previousTeacher = await Teacher.findById(req.params.id)
+            .select('selfPhoto motherPhoto fatherPhoto')
+            .lean();
+        if (!previousTeacher) { await cleanupRequestUploads(req); return res.status(404).json({ message: 'Teacher not found.' }); }
+
         const teacher = await Teacher.findByIdAndUpdate(
             req.params.id,
             { $set: updatedTeacher },
             { new: true, runValidators: true }
         );
         if (!teacher) { await cleanupRequestUploads(req); return res.status(404).json({ message: 'Teacher not found.' }); }
+        await removeUnreferencedProfilePhotos({
+            Model: Teacher,
+            profileId: teacher._id,
+            oldRecord: previousTeacher,
+            newRecord: teacher,
+            fields: ['selfPhoto', 'motherPhoto', 'fatherPhoto'],
+            type: 'teachers',
+        }).catch((cleanupError) => console.error('Teacher photo cleanup deferred:', cleanupError?.name || 'cleanup_error'));
         return res.json({ message: 'Teacher updated successfully.', teacher });
     } catch (error) {
         await cleanupRequestUploads(req);
@@ -200,6 +214,14 @@ router.delete('/:id', async (req, res) => {
         loginAccessRevoked = Boolean(linkedUser);
 
         await teacher.deleteOne();
+        await removeUnreferencedProfilePhotos({
+            Model: Teacher,
+            profileId: teacher._id,
+            oldRecord: teacher,
+            newRecord: null,
+            fields: ['selfPhoto', 'motherPhoto', 'fatherPhoto'],
+            type: 'teachers',
+        }).catch((cleanupError) => console.error('Deleted teacher photo cleanup deferred:', cleanupError?.name || 'cleanup_error'));
         return res.json({
             message: loginAccessRevoked
                 ? 'Teacher profile deleted and linked login access suspended.'
