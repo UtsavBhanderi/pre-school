@@ -50,13 +50,20 @@ if [[ -n "$FIRST_STORAGE_SYMLINK" ]]; then
   exit 1
 fi
 
-mkdir -p "$BACKUP_OUTPUT_DIR"
-BACKUP_OUTPUT_DIR="$(canonical_existing_directory "$BACKUP_OUTPUT_DIR" "BACKUP_OUTPUT_DIR")"
-chmod 700 "$BACKUP_OUTPUT_DIR"
+BACKUP_OUTPUT_NAME="$(basename "$BACKUP_OUTPUT_DIR")"
+BACKUP_OUTPUT_PARENT="$(canonical_existing_directory "$(dirname "$BACKUP_OUTPUT_DIR")" "BACKUP_OUTPUT_PARENT")"
+[[ -n "$BACKUP_OUTPUT_NAME" && "$BACKUP_OUTPUT_NAME" != "." && "$BACKUP_OUTPUT_NAME" != ".." ]] || { echo "Choose a valid backup output directory." >&2; exit 1; }
+BACKUP_OUTPUT_DIR="$BACKUP_OUTPUT_PARENT/$BACKUP_OUTPUT_NAME"
 case "$BACKUP_OUTPUT_DIR/" in
   "$UPLOAD_STORAGE_ROOT/"*) echo "Backup output must be outside the live uploads volume." >&2; exit 1 ;;
   "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Backup output must be outside the private documents volume." >&2; exit 1 ;;
 esac
+[[ ! -L "$BACKUP_OUTPUT_DIR" ]] || { echo "Backup output directory must not be a symlink." >&2; exit 1; }
+if [[ ! -e "$BACKUP_OUTPUT_DIR" ]]; then
+  mkdir "$BACKUP_OUTPUT_DIR"
+fi
+BACKUP_OUTPUT_DIR="$(canonical_existing_directory "$BACKUP_OUTPUT_DIR" "BACKUP_OUTPUT_DIR")"
+chmod 700 "$BACKUP_OUTPUT_DIR"
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_FILE="$BACKUP_OUTPUT_DIR/pre-school-$STAMP.tar.gz.age"
