@@ -9,6 +9,7 @@ const HomeworkAssignment = require('../models/HomeworkAssignment');
 const ParentComplaint = require('../models/ParentComplaint');
 const ParentPoll = require('../models/ParentPoll');
 const SchoolMessage = require('../models/SchoolMessage');
+const { safelyNotifyAudience, safelyNotifyUsers } = require('../utils/notifications');
 const { getLegacyTeacherScope } = require('../utils/legacyTeacherClass');
 
 const router = express.Router();
@@ -210,6 +211,27 @@ router.post('/parent/homework/:id/submissions', async (req, res) => {
       assignment.submissions.push({ studentId, parentUserId: req.user._id, responseText, submittedAt: new Date() });
     }
     await assignment.save();
+    if (!existing) {
+      await safelyNotifyAudience({
+        audience: 'teachers',
+        standard: String(child.standard || '').trim() || 'all',
+        category: 'homework',
+        title: 'Homework response received',
+        message: displayName(child) + ' submitted a response for ' + assignment.title + '.',
+        href: '/teacher-dashboard',
+        sourceType: 'homework-submission',
+        sourceId: String(assignment._id) + ':' + String(child._id) + ':' + String(req.user._id),
+      });
+      await safelyNotifyAudience({
+        audience: 'admins',
+        category: 'homework',
+        title: 'Homework response received',
+        message: displayName(child) + ' submitted a response for ' + assignment.title + '.',
+        href: '/dashboard/communications',
+        sourceType: 'homework-submission-admin',
+        sourceId: String(assignment._id) + ':' + String(child._id) + ':' + String(req.user._id),
+      });
+    }
     return res.json({ message: existing ? 'Homework response updated.' : 'Homework marked as completed.' });
   } catch (error) {
     console.error('Unable to save parent homework response:', error?.name || 'homework_submission_error');
@@ -269,6 +291,16 @@ router.post('/parent/complaints', async (req, res) => {
       childName: displayName(child),
       childStandard: child.standard || '',
       category, subject, message,
+    });
+    await safelyNotifyAudience({
+      audience: 'admins',
+      category: 'parent_complaint',
+      title: 'New private parent message',
+      message: subject + ' · ' + displayName(child),
+      href: '/dashboard/communications',
+      priority: category === 'safety' || category === 'health' ? 'urgent' : 'important',
+      sourceType: 'parent-complaint',
+      sourceId: String(complaint._id),
     });
     return res.status(201).json({ message: 'Your message has been sent privately to the school.', complaintId: String(complaint._id) });
   } catch (error) {
@@ -465,6 +497,30 @@ router.post('/staff/homework', async (req, res) => {
       title, instructions, standard, dueDate, createdBy: req.user._id,
       createdByName: req.user.username || '',
     });
+    await safelyNotifyAudience({
+      audience: 'parents',
+      standard,
+      category: 'homework',
+      title: 'New homework: ' + title,
+      message: instructions.slice(0, 450),
+      href: '/parent-portal',
+      priority: 'important',
+      sourceType: 'homework-assignment',
+      sourceId: String(assignment._id),
+    });
+    if (req.user.role === 'admin') {
+      await safelyNotifyAudience({
+        audience: 'teachers',
+        standard,
+        category: 'homework',
+        title: 'New homework for ' + (standard === 'all' ? 'all classes' : standard),
+        message: title,
+        href: '/teacher-dashboard',
+        priority: 'normal',
+        sourceType: 'homework-assignment-staff',
+        sourceId: String(assignment._id),
+      });
+    }
     return res.status(201).json({
       message: 'Homework published to ' + (standard === 'all' ? 'all classes.' : standard + '.'),
       homeworkId: String(assignment._id),
@@ -532,6 +588,8 @@ router.patch('/staff/complaints/:id', async (req, res) => {
   try {
     const complaint = await ParentComplaint.findById(req.params.id);
     if (!complaint) return res.status(404).json({ message: 'Parent message not found.' });
+    const previousStatus = complaint.status;
+    const previousReply = complaint.schoolReply || '';
     complaint.status = status;
     if (schoolReply) {
       complaint.schoolReply = schoolReply;
@@ -540,6 +598,19 @@ router.patch('/staff/complaints/:id', async (req, res) => {
       complaint.respondedAt = new Date();
     }
     await complaint.save();
+    if (complaint.status !== previousStatus || complaint.schoolReply !== previousReply) {
+      await safelyNotifyUsers({
+        userIds: [complaint.parentUserId],
+        category: 'complaint_reply',
+        title: 'Your message from school has an update',
+        message: schoolReply || 'The school updated the status of your message to ' + status.replace('_', ' ') + '.',
+        href: '/parent-portal',
+        priority: status === 'resolved' ? 'normal' : 'important',
+        sourceType: 'parent-complaint-update',
+        sourceId: String(complaint._id),
+        dedupeKey: 'parent-complaint-update:' + String(complaint._id) + ':' + String(complaint.updatedAt.getTime()),
+      });
+    }
     return res.json({ message: 'Parent message updated.' });
   } catch (error) {
     return res.status(503).json({ message: 'Parent message could not be updated.' });
@@ -615,6 +686,32 @@ router.post('/staff/polls', async (req, res) => {
       question, description, options: normalizedOptions, standard, audience, startsAt, endsAt,
       createdBy: req.user._id, createdByName: req.user.username || '',
     });
+    await safelyNotifyAudience({
+      audience,
+      standard,
+      category: 'poll',
+      title: 'New school poll',
+      message: question,
+      href: req.user.role === 'teacher' ? '/parent-portal' : '/parent-portal',
+      priority: 'normal',
+      sourceType: 'school-poll',
+      sourceId: String(poll._id),
+      availableAt: startsAt,
+    });
+    if (audience === 'all' || audience === 'teachers') {
+      await safelyNotifyAudience({
+        audience: 'teachers',
+        standard,
+        category: 'poll',
+        title: 'New school poll',
+        message: question,
+        href: '/teacher-dashboard',
+        priority: 'normal',
+        sourceType: 'school-poll-teachers',
+        sourceId: String(poll._id),
+        availableAt: startsAt,
+      });
+    }
     return res.status(201).json({
       message: audience === 'all' ? 'Poll published to parents and teachers.' :
         'Poll published to ' + audience + (standard === 'all' ? '.' : ' in ' + standard + '.'),
@@ -694,6 +791,30 @@ router.post('/staff/messages', async (req, res) => {
       title, message, audience, priority, startsAt, expiresAt,
       createdBy: req.user._id, createdByName: req.user.username || '',
     });
+    await safelyNotifyAudience({
+      audience,
+      category: 'school_message',
+      title,
+      message: message.slice(0, 450),
+      href: '/parent-portal',
+      priority,
+      sourceType: 'school-message',
+      sourceId: String(created._id),
+      availableAt: startsAt,
+    });
+    if (audience === 'all' || audience === 'teachers') {
+      await safelyNotifyAudience({
+        audience: 'teachers',
+        category: 'school_message',
+        title,
+        message: message.slice(0, 450),
+        href: '/teacher-dashboard',
+        priority,
+        sourceType: 'school-message-teachers',
+        sourceId: String(created._id),
+        availableAt: startsAt,
+      });
+    }
     return res.status(201).json({ message: 'School message sent to the selected audience.', item: serializeMessage(created, req.user._id, true) });
   } catch (error) {
     return res.status(503).json({ message: 'School message could not be sent.' });
