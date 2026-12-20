@@ -179,23 +179,41 @@ router.get('/', async (req, res) => {
   try {
     const parsedLimit = Number.parseInt(req.query.limit, 10);
     const limit = Number.isInteger(parsedLimit) ? Math.min(50, Math.max(1, parsedLimit)) : 20;
+    const parsedPage = Number.parseInt(req.query.page, 10);
+    const page = Number.isInteger(parsedPage) ? Math.min(1000, Math.max(1, parsedPage)) : 1;
     const now = new Date();
     const filter = {
       userId: req.user._id,
-      archivedAt: null,
+      archivedAt: req.query.archived === 'true' ? { $ne: null } : null,
       availableAt: { $lte: now },
     };
-
-    const [items, unreadCount] = await Promise.all([
-      Notification.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean(),
-      Notification.countDocuments({ ...filter, readAt: null }),
+    const categories = new Set([
+      'announcement', 'school_message', 'homework', 'poll', 'parent_complaint',
+      'complaint_reply', 'attendance', 'fee_payment', 'report_card',
+      'calendar_event', 'daily_work_report', 'system',
     ]);
-    const hasMore = items.length > limit;
-    const visibleItems = hasMore ? items.slice(0, limit) : items;
+    if (typeof req.query.category === 'string' && categories.has(req.query.category)) {
+      filter.category = req.query.category;
+    }
+    if (req.query.unreadOnly === 'true') filter.readAt = null;
+
+    const [items, totalCount, unreadCount] = await Promise.all([
+      Notification.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      Notification.countDocuments(filter),
+      Notification.countDocuments({
+        userId: req.user._id,
+        archivedAt: null,
+        availableAt: { $lte: now },
+        readAt: null,
+      }),
+    ]);
     return res.json({
-      notifications: visibleItems.map(serializeNotification),
+      notifications: items.map(serializeNotification),
       unreadCount,
-      hasMore,
+      page,
+      limit,
+      totalCount,
+      hasMore: page * limit < totalCount,
     });
   } catch (error) {
     console.error('Unable to load notifications:', error?.name || 'notification_list_error');
