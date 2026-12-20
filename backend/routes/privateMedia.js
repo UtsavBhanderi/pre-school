@@ -20,7 +20,7 @@ const { canAccessBranch } = require('../utils/tenantAuthorization');
 const { activeMemberOfBranch, canReadMedia } = require('../utils/tenantMediaPolicy');
 const { verifyTenantMediaToken } = require('../utils/tenantPrivateMedia');
 const { verifyPrivateMediaToken, localMediaReferenceValues, privateMediaSigningSecret } = require('../utils/privateMedia');
-const { getUploadStorageRoot } = require('../utils/uploadStorage');
+const { getUploadStorageRoot, sameStoragePath } = require('../utils/uploadStorage');
 
 const router = express.Router();
 const uploadRoot = getUploadStorageRoot();
@@ -221,7 +221,7 @@ router.get('/file', async (req, res) => {
       fs.promises.realpath(mediaRoot),
       fs.promises.realpath(absolutePath),
     ]);
-    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || realRoot !== mediaRoot || !realFile.startsWith(realRoot + path.sep)) {
+    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || !sameStoragePath(realRoot, mediaRoot) || !realFile.startsWith(realRoot + path.sep)) {
       return res.status(400).json({ message: 'Invalid resource path.' });
     }
     const stat = await fs.promises.stat(realFile);
