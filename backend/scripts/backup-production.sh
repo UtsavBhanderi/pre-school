@@ -29,8 +29,9 @@ case "$UPLOAD_STORAGE_ROOT/" in
   "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside the private documents volume." >&2; exit 1 ;;
 esac
 
-if find "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l -print -quit | grep -q .; then
-  echo "Backup stopped because a storage volume contains a symbolic link. Review and remove or migrate links before backing up." >&2
+FIRST_STORAGE_SYMLINK="$(find "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l -print -quit)"
+if [[ -n "$FIRST_STORAGE_SYMLINK" ]]; then
+  echo "Backup stopped because a storage volume contains a symbolic link: $FIRST_STORAGE_SYMLINK" >&2
   exit 1
 fi
 
