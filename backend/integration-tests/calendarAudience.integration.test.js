@@ -25,6 +25,7 @@ test('single-school calendar events respect parent and teacher visibility while 
   const ParentAccount = require('../models/ParentAccount');
   const Teacher = require('../models/Teacher');
   const Calendar = require('../models/Calendar');
+  const Notification = require('../models/Notification');
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
 
   const server = app.listen(0);
@@ -101,6 +102,16 @@ test('single-school calendar events respect parent and teacher visibility while 
     const adminEvents = await api('/api/events', { role: 'admin' });
     assert.equal(adminEvents.status, 200);
     assert.deepEqual(adminEvents.data.map((event) => event.audience).sort(), ['all', 'parents', 'teachers']);
+    const [parentInbox, teacherInbox] = await Promise.all([
+      api('/api/notifications', { role: 'parent' }),
+      api('/api/notifications', { role: 'teacher' }),
+    ]);
+    assert.ok(parentInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Parents only')));
+    assert.ok(parentInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Everyone')));
+    assert.ok(!parentInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Teachers only')));
+    assert.ok(teacherInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Teachers only')));
+    assert.ok(teacherInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Everyone')));
+    assert.ok(!teacherInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Parents only')));
   });
 
   const calendarFrom = new Date().toISOString().slice(0, 10);
