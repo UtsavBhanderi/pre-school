@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${MONGO_URI:?Set MONGO_URI to the production database that must be backed up.}"
+: "${UPLOAD_STORAGE_ROOT:?Set UPLOAD_STORAGE_ROOT to the persistent upload volume.}"
+: "${PRIVATE_DOCUMENT_STORAGE_ROOT:?Set PRIVATE_DOCUMENT_STORAGE_ROOT to the private document volume.}"
+: "${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public recipient key.}"
+
+BACKUP_OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-$HOME/pre-school-backups}"
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
+MONGODUMP_BIN="${MONGODUMP_BIN:-mongodump}"
+
+command -v "$MONGODUMP_BIN" >/dev/null 2>&1 || { echo "mongodump is required (MongoDB Database Tools)." >&2; exit 1; }
+command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
+command -v age >/dev/null 2>&1 || { echo "age is required for encrypted backups." >&2; exit 1; }
+command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required." >&2; exit 1; }
+
+UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
+PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
+[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both persistent storage roots must already exist." >&2; exit 1; }
+[[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
+case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
+  "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside the uploads volume." >&2; exit 1 ;;
+esac
+case "$UPLOAD_STORAGE_ROOT/" in
+  "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside the private documents volume." >&2; exit 1 ;;
+esac
+
+mkdir -p "$BACKUP_OUTPUT_DIR"
+chmod 700 "$BACKUP_OUTPUT_DIR"
+BACKUP_OUTPUT_DIR="$(realpath "$BACKUP_OUTPUT_DIR")"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+mkdir -p "$TMP_DIR/bundle/uploads" "$TMP_DIR/bundle/private-documents"
+"$MONGODUMP_BIN" --uri="$MONGO_URI" --archive="$TMP_DIR/bundle/mongo.archive.gz" --gzip
+
+# Preserve the relative layout while keeping private student documents outside
+# the normal upload tree and inside the encrypted archive.
+cp -a "$UPLOAD_STORAGE_ROOT/." "$TMP_DIR/bundle/uploads/"
+cp -a "$PRIVATE_DOCUMENT_STORAGE_ROOT/." "$TMP_DIR/bundle/private-documents/"
+
+tar -czf "$TMP_DIR/pre-school-backup.tar.gz" -C "$TMP_DIR/bundle" .
+BACKUP_FILE="$BACKUP_OUTPUT_DIR/pre-school-$STAMP.tar.gz.age"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$BACKUP_FILE" "$TMP_DIR/pre-school-backup.tar.gz"
+chmod 600 "$BACKUP_FILE"
+(
+  cd "$BACKUP_OUTPUT_DIR"
+  sha256sum "$(basename "$BACKUP_FILE")" > "$(basename "$BACKUP_FILE").sha256"
+  chmod 600 "$(basename "$BACKUP_FILE").sha256"
+)
+
+if [[ "$BACKUP_RETENTION_DAYS" =~ ^[0-9]+$ ]] && (( BACKUP_RETENTION_DAYS > 0 )); then
+  find "$BACKUP_OUTPUT_DIR" -maxdepth 1 -type f \
+    \( -name 'pre-school-*.tar.gz.age' -o -name 'pre-school-*.tar.gz.age.sha256' \) \
+    -mtime "+$BACKUP_RETENTION_DAYS" -delete
+fi
+
+echo "Encrypted preschool backup created: $BACKUP_FILE"
+echo "Store a second copy off-host. Keep the age identity key separately from the backup files."
