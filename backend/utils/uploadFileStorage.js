@@ -45,7 +45,7 @@ async function removeManagedUploadFile(uploadRoot, candidate) {
     // Never accept a symlink as the configured root or allow a parent folder
     // to redirect the file operation outside that root. A symlink at the file
     // itself is safe to unlink because lstat is used and unlink never follows it.
-    if (rootInfo.isSymbolicLink() || realParent !== realRoot || fileInfo.isDirectory()) return false;
+    if (rootInfo.isSymbolicLink() || realRoot !== rootPath || realParent !== realRoot || fileInfo.isDirectory()) return false;
     await fs.unlink(absolutePath);
     return true;
   } catch (error) {
