@@ -1,0 +1,38 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const scripts = [
+  path.join(__dirname, '../scripts/backup-production.sh'),
+  path.join(__dirname, '../scripts/restore-production.sh'),
+];
+
+test('production backup and restore scripts have valid Bash syntax', (t) => {
+  if (process.platform === 'win32') return t.skip('Production storage scripts are for Linux hosts.');
+  const result = spawnSync('bash', ['-n', ...scripts], { encoding: 'utf8' });
+  assert.equal(result.error, undefined, result.error?.message);
+  assert.equal(result.status, 0, result.stderr || 'Bash syntax check failed.');
+});
+
+test('encrypted backups include MongoDB and both file-storage volumes', () => {
+  const backup = fs.readFileSync(scripts[0], 'utf8');
+  assert.match(backup, /mongodump/);
+  assert.match(backup, /age -r/);
+  assert.match(backup, /UPLOAD_STORAGE_ROOT/);
+  assert.match(backup, /PRIVATE_DOCUMENT_STORAGE_ROOT/);
+  assert.match(backup, /sha256sum/);
+  assert.match(backup, /BACKUP_RETENTION_DAYS/);
+});
+
+test('full restore requires explicit confirmation and replaces the database and both volumes', () => {
+  const restore = fs.readFileSync(scripts[1], 'utf8');
+  assert.match(restore, /RESTORE_CONFIRM=YES/);
+  assert.match(restore, /RESTORE_DROP_DATABASE=YES/);
+  assert.match(restore, /mongorestore.*--drop/);
+  assert.match(restore, /rsync -a --delete.*UPLOAD_STORAGE_ROOT/);
+  assert.match(restore, /rsync -a --delete.*PRIVATE_DOCUMENT_STORAGE_ROOT/);
+});
