@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+canonical_existing_directory() {
+  local configured="$1"
+  local label="$2"
+  local canonical
+  [[ -d "$configured" ]] || { echo "$label must already exist." >&2; return 1; }
+  canonical="$(realpath -e "$configured")" || { echo "$label could not be resolved." >&2; return 1; }
+  local expected="${configured%/}"
+  if [[ "$canonical" != "$expected" || "$canonical" == "/" ]]; then
+    echo "$label must be a canonical, non-symlink directory path (including every parent directory)." >&2
+    return 1
+  fi
+  printf '%s' "$canonical"
+}
+
 : "${MONGO_URI:?Set MONGO_URI to the target database for this restore.}"
 : "${UPLOAD_STORAGE_ROOT:?Set UPLOAD_STORAGE_ROOT to the persistent upload volume.}"
 : "${PRIVATE_DOCUMENT_STORAGE_ROOT:?Set PRIVATE_DOCUMENT_STORAGE_ROOT to the private document volume.}"
@@ -28,20 +42,6 @@ command -v age >/dev/null 2>&1 || { echo "age is required." >&2; exit 1; }
 command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
 command -v mongorestore >/dev/null 2>&1 || { echo "mongorestore is required (MongoDB Database Tools)." >&2; exit 1; }
 command -v rsync >/dev/null 2>&1 || { echo "rsync is required." >&2; exit 1; }
-
-canonical_existing_directory() {
-  local configured="$1"
-  local label="$2"
-  local canonical
-  [[ -d "$configured" ]] || { echo "$label must already exist." >&2; return 1; }
-  canonical="$(realpath -e "$configured")" || { echo "$label could not be resolved." >&2; return 1; }
-  local expected="${configured%/}"
-  if [[ "$canonical" != "$expected" || "$canonical" == "/" ]]; then
-    echo "$label must be a canonical, non-symlink directory path (including every parent directory)." >&2
-    return 1
-  fi
-  printf '%s' "$canonical"
-}
 
 [[ "$UPLOAD_STORAGE_ROOT" != "/" && "$PRIVATE_DOCUMENT_STORAGE_ROOT" != "/" ]] || { echo "A storage root cannot be the filesystem root." >&2; exit 1; }
 [[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
