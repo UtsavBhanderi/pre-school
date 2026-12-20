@@ -7,6 +7,7 @@ const NotificationDelivery = require('../models/NotificationDelivery');
 const NotificationPreference = require('../models/NotificationPreference');
 const { isNotificationEmailEnabled, getSmtpConfiguration, isValidEmailAddress, buildNotificationEmail, sendNotificationEmail } = require('../utils/notificationEmail');
 const { notificationTestEmailRateLimit, notificationDeliveryRetryRateLimit } = require('../middleware/notificationRateLimits');
+const { manualNotificationRetryLimitFilter } = require('../utils/notificationRetryPolicy');
 
 const router = express.Router();
 
@@ -158,6 +159,7 @@ router.patch('/deliveries/:id/retry', notificationDeliveryRetryRateLimit, async 
         { status: 'failed' },
         { status: 'skipped', lastError: 'SMTP is not fully configured.' },
       ],
+      $and: [manualNotificationRetryLimitFilter()],
     }, {
       $set: {
         status: 'pending',
@@ -166,7 +168,7 @@ router.patch('/deliveries/:id/retry', notificationDeliveryRetryRateLimit, async 
         lockedAt: null,
         lastError: '',
       },
-      $inc: { retries: 1 },
+      $inc: { retries: 1, manualRetries: 1 },
     }, { new: true, runValidators: true });
     if (!delivery) return res.status(404).json({ message: 'No retryable email delivery was found. User opt-outs and invalid email addresses are not retried.' });
     return res.json({ message: 'Email delivery queued for retry.' });
