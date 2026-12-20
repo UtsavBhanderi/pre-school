@@ -6,6 +6,11 @@ const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (character
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character]));
 
+function isValidEmailAddress(value) {
+  const email = String(value || '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 function isNotificationEmailEnabled(env = process.env) {
   return String(env.NOTIFICATION_EMAIL_ENABLED || '').trim().toLowerCase() === 'true';
 }
@@ -81,6 +86,7 @@ async function sendNotificationEmail(delivery, options = {}) {
 }
 
 module.exports = {
+  isValidEmailAddress,
   isNotificationEmailEnabled,
   getSmtpConfiguration,
   buildNotificationEmail,
