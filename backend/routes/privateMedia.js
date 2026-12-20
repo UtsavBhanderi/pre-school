@@ -19,7 +19,7 @@ const TenantMediaAsset = require('../models/TenantMediaAsset');
 const { canAccessBranch } = require('../utils/tenantAuthorization');
 const { activeMemberOfBranch, canReadMedia } = require('../utils/tenantMediaPolicy');
 const { verifyTenantMediaToken } = require('../utils/tenantPrivateMedia');
-const { verifyPrivateMediaToken, localMediaReferenceValues } = require('../utils/privateMedia');
+const { verifyPrivateMediaToken, localMediaReferenceValues, privateMediaSigningSecret } = require('../utils/privateMedia');
 const { getUploadStorageRoot } = require('../utils/uploadStorage');
 
 const router = express.Router();
@@ -179,7 +179,7 @@ router.get('/file', async (req, res) => {
   const tenantClaims = verifyTenantMediaToken(req.query.token, process.env.PRIVATE_MEDIA_SECRET);
   if (tenantClaims) return serveTenantMedia(req, res, tenantClaims);
 
-  const claims = verifyPrivateMediaToken(req.query.token, process.env.JWT_SECRET);
+  const claims = verifyPrivateMediaToken(req.query.token, privateMediaSigningSecret());
   if (!claims) return res.status(403).json({ message: 'This private resource link is invalid or has expired. Reload the school resource and try again.' });
   if (!mongoose.Types.ObjectId.isValid(claims.userId)) return res.status(403).json({ message: 'This private resource link is invalid.' });
 
