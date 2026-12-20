@@ -302,7 +302,10 @@ export default function NotificationsBell() {
 
             {!showSettings && <footer className="notification-popover-footer">
               <span>Updates refresh automatically.</span>
-              <button type="button" onClick={() => refresh()} disabled={loading}><MdRefresh aria-hidden="true" /> Refresh</button>
+              <div className="notification-footer-actions">
+                {user?.role === "admin" && <button type="button" onClick={() => { setOpen(false); navigate("/dashboard/notification-delivery"); }}>Email status</button>}
+                <button type="button" onClick={() => refresh()} disabled={loading}><MdRefresh aria-hidden="true" /> Refresh</button>
+              </div>
             </footer>}
           </section>
         </>
