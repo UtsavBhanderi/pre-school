@@ -9,6 +9,14 @@ const { STANDARD_FEES } = require('../config/standardFees');
 const { asAmount, calculateRemaining } = require('../utils/feeMath');
 const { validateFeeAmounts, validatePaymentHistoryUpdate, hasFeePaymentHistory } = require('../utils/feeValidation');
 const { normalizeInstallments, allocatePaymentsToInstallments } = require('../utils/feeInstallments');
+const {
+  getSchoolDateKey,
+  getSchoolDateRange,
+  getSchoolWeekRange,
+  getSchoolMonthRange,
+  getUtcDateRange,
+  getPaymentDateRange,
+} = require('../utils/feeCollectionDateRanges');
 
 const router = express.Router();
 
@@ -74,35 +82,6 @@ const allocateReceiptNumbers = async (count) => {
 const sumPaymentDetails = (details) =>
   (Array.isArray(details) ? details : []).reduce((sum, detail) => sum + asAmount(detail?.amount), 0);
 
-const getDateRange = (daysOffset = 0) => {
-  const date = new Date();
-  date.setDate(date.getDate() + daysOffset);
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(date);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-};
-
-const getWeekRange = (weekOffset = 0) => {
-  const date = new Date();
-  date.setDate(date.getDate() - date.getDay() + 7 * weekOffset);
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 6);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-};
-
-const getMonthRange = (monthOffset = 0) => {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + monthOffset + 1, 0);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-};
-
 const aggregatePayments = async (start, end) => {
   const [summary] = await Fees.aggregate([
     { $unwind: '$paymentDetails' },
@@ -160,7 +139,7 @@ router.get('/installments/overview', async (req, res) => {
     const records = await Fees.find({ 'installments.0': { $exists: true } })
       .select('studentName stuNo standard batchYear totalFeesPaid totalStandardFees discount installments')
       .sort({ studentName: 1 }).lean();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getSchoolDateKey();
     const items = records.flatMap((record) => allocatePaymentsToInstallments(record.installments, record.totalFeesPaid, today)
       .map((installment) => ({ feeRecordId: String(record._id), studentName: record.studentName, stuNo: record.stuNo, standard: record.standard, batchYear: record.batchYear, ...installment })));
     const summary = items.reduce((result, item) => {
@@ -355,12 +334,12 @@ router.delete('/delete/:id', async (req, res) => {
 
 router.get('/fees-collection-data', async (req, res) => {
   try {
-    const today = await aggregatePayments(...Object.values(getDateRange()));
-    const yesterday = await aggregatePayments(...Object.values(getDateRange(-1)));
-    const thisWeek = await aggregatePayments(...Object.values(getWeekRange()));
-    const prevWeek = await aggregatePayments(...Object.values(getWeekRange(-1)));
-    const thisMonth = await aggregatePayments(...Object.values(getMonthRange()));
-    const prevMonth = await aggregatePayments(...Object.values(getMonthRange(-1)));
+    const today = await aggregatePayments(...Object.values(getSchoolDateRange()));
+    const yesterday = await aggregatePayments(...Object.values(getSchoolDateRange(-1)));
+    const thisWeek = await aggregatePayments(...Object.values(getSchoolWeekRange()));
+    const prevWeek = await aggregatePayments(...Object.values(getSchoolWeekRange(-1)));
+    const thisMonth = await aggregatePayments(...Object.values(getSchoolMonthRange()));
+    const prevMonth = await aggregatePayments(...Object.values(getSchoolMonthRange(-1)));
 
     const standardWise = await Fees.aggregate([
       {
@@ -398,19 +377,13 @@ router.get('/fees-collection-data', async (req, res) => {
 router.get('/collection-report', async (req, res) => {
   const startValue = String(req.query.startDate || '').trim();
   const endValue = String(req.query.endDate || '').trim();
-  const parseDate = (value) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const [year, month, day] = value.split('-').map(Number);
-    const date = new Date(year, month - 1, day);
-    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
-  };
-  const start = parseDate(startValue), end = parseDate(endValue);
-  if (!start || !end) return res.status(400).json({ message: 'Choose valid start and end dates.' });
-  if (start > end) return res.status(400).json({ message: 'Start date must be on or before the end date.' });
-  const days = Math.floor((Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000) + 1;
-  if (days > 366) return res.status(400).json({ message: 'Choose a date range of 366 days or fewer.' });
-  start.setHours(0, 0, 0, 0);
-  const endExclusive = new Date(end); endExclusive.setDate(endExclusive.getDate() + 1); endExclusive.setHours(0, 0, 0, 0);
+  const range = getUtcDateRange(startValue, endValue);
+  if (!range.valid && range.reason === 'order') {
+    return res.status(400).json({ message: 'Start date must be on or before the end date.' });
+  }
+  if (!range.valid) return res.status(400).json({ message: 'Choose valid start and end dates.' });
+  if (range.days > 366) return res.status(400).json({ message: 'Choose a date range of 366 days or fewer.' });
+  const { start, endExclusive } = range;
   try {
     const [result] = await Fees.aggregate([
       { $unwind: '$paymentDetails' },
@@ -441,21 +414,12 @@ router.get('/collection-report', async (req, res) => {
 
 router.get('/fees-by-date', async (req, res) => {
   const value = String(req.query.date || '').trim();
-  const match = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!match) {
+  if (!/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.test(value)) {
     return res.status(400).json({ message: 'Payment date must be in MM/DD/YYYY format.' });
   }
-
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  const year = Number(match[3]);
-  const start = new Date(year, month - 1, day);
-  if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== day) {
-    return res.status(400).json({ message: 'Invalid payment date.' });
-  }
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
+  const range = getPaymentDateRange(value);
+  if (!range) return res.status(400).json({ message: 'Invalid payment date.' });
+  const { start, endExclusive: end } = range;
 
   try {
     const fees = await Fees.aggregate([
