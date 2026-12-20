@@ -7,7 +7,6 @@ set -euo pipefail
 
 [[ "$STORAGE_MIGRATION_CONFIRM" == "YES" ]] || { echo "Migration not confirmed. Set STORAGE_MIGRATION_CONFIRM=YES." >&2; exit 1; }
 [[ "$UPLOAD_STORAGE_ROOT" == /* && "$PRIVATE_DOCUMENT_STORAGE_ROOT" == /* ]] || { echo "Both target storage roots must be absolute paths." >&2; exit 1; }
-
 command -v rsync >/dev/null 2>&1 || { echo "rsync is required." >&2; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,33 +18,73 @@ SOURCE_PRIVATE_ROOT="${LEGACY_PRIVATE_DOCUMENT_STORAGE_ROOT:-$BACKEND_ROOT/priva
 [[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Target volume roots must not be symlinks." >&2; exit 1; }
 UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
 PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
-case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside uploads." >&2; exit 1 ;; esac
-case "$UPLOAD_STORAGE_ROOT/" in "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside private documents." >&2; exit 1 ;; esac
 
-mkdir -p "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
+  "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside uploads." >&2; exit 1 ;;
+esac
+case "$UPLOAD_STORAGE_ROOT/" in
+  "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside private documents." >&2; exit 1 ;;
+esac
+
+# Canonicalize existing sources once and reject symlinks. The source tree is
+# expected to be the original app folders, not a link to unrelated data.
+if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
+  [[ ! -L "$SOURCE_UPLOAD_ROOT" ]] || { echo "Legacy uploads source must not be a symlink." >&2; exit 1; }
+  SOURCE_UPLOAD_ROOT="$(realpath "$SOURCE_UPLOAD_ROOT")"
+fi
+if [[ -d "$SOURCE_PRIVATE_ROOT" ]]; then
+  [[ ! -L "$SOURCE_PRIVATE_ROOT" ]] || { echo "Legacy private-document source must not be a symlink." >&2; exit 1; }
+  SOURCE_PRIVATE_ROOT="$(realpath "$SOURCE_PRIVATE_ROOT")"
+fi
+
+# The two legacy source trees must not overlap, or private documents could be
+# included in the ordinary upload copy.
+if [[ -d "$SOURCE_UPLOAD_ROOT" && -d "$SOURCE_PRIVATE_ROOT" ]]; then
+  case "$SOURCE_PRIVATE_ROOT/" in
+    "$SOURCE_UPLOAD_ROOT/"*) echo "Legacy private documents cannot be nested inside legacy uploads." >&2; exit 1 ;;
+  esac
+  case "$SOURCE_UPLOAD_ROOT/" in
+    "$SOURCE_PRIVATE_ROOT/"*) echo "Legacy uploads cannot be nested inside legacy private documents." >&2; exit 1 ;;
+  esac
+fi
+
+if [[ -d "$SOURCE_UPLOAD_ROOT" && "$SOURCE_UPLOAD_ROOT" != "$UPLOAD_STORAGE_ROOT" ]]; then
+  case "$UPLOAD_STORAGE_ROOT/" in
+    "$SOURCE_UPLOAD_ROOT/"*) echo "Uploads target cannot be nested inside the legacy uploads source." >&2; exit 1 ;;
+  esac
+  case "$SOURCE_UPLOAD_ROOT/" in
+    "$UPLOAD_STORAGE_ROOT/"*) echo "Legacy uploads cannot be nested inside the target volume." >&2; exit 1 ;;
+  esac
+  case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
+    "$SOURCE_UPLOAD_ROOT/"*) echo "Private document target cannot be nested inside legacy uploads." >&2; exit 1 ;;
+  esac
+  case "$SOURCE_UPLOAD_ROOT/" in
+    "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Legacy uploads cannot be nested inside the private document target." >&2; exit 1 ;;
+  esac
+fi
+
+if [[ -d "$SOURCE_PRIVATE_ROOT" && "$SOURCE_PRIVATE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]]; then
+  case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
+    "$SOURCE_PRIVATE_ROOT/"*) echo "Private document target cannot be nested inside the legacy private source." >&2; exit 1 ;;
+  esac
+  case "$SOURCE_PRIVATE_ROOT/" in
+    "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Legacy private documents cannot be nested inside the target volume." >&2; exit 1 ;;
+  esac
+  case "$UPLOAD_STORAGE_ROOT/" in
+    "$SOURCE_PRIVATE_ROOT/"*) echo "Uploads target cannot be nested inside legacy private documents." >&2; exit 1 ;;
+  esac
+  case "$SOURCE_PRIVATE_ROOT/" in
+    "$UPLOAD_STORAGE_ROOT/"*) echo "Legacy private documents cannot be nested inside the uploads target." >&2; exit 1 ;;
+  esac
+fi
+
 chmod 750 "$UPLOAD_STORAGE_ROOT"
 chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
 
 if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
-  SOURCE_UPLOAD_ROOT="$(realpath "$SOURCE_UPLOAD_ROOT")"
-  if # Old and new roots may not contain each other across the two data classes;
-# otherwise private documents could be copied into the normal media volume.
-if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
-  SOURCE_UPLOAD_ROOT="$(realpath "$SOURCE_UPLOAD_ROOT")"
-  case "$UPLOAD_STORAGE_ROOT/" in "$SOURCE_UPLOAD_ROOT/"*) echo "Uploads target cannot be nested in the legacy uploads source." >&2; exit 1 ;; esac
-  case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$SOURCE_UPLOAD_ROOT/"*) echo "Private document target cannot be nested in the legacy uploads source." >&2; exit 1 ;; esac
-fi
-if [[ -d "$SOURCE_PRIVATE_ROOT" ]]; then
-  SOURCE_PRIVATE_ROOT="$(realpath "$SOURCE_PRIVATE_ROOT")"
-  case "$UPLOAD_STORAGE_ROOT/" in "$SOURCE_PRIVATE_ROOT/"*) echo "Uploads target cannot be nested in the legacy private documents source." >&2; exit 1 ;; esac
-  case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$SOURCE_PRIVATE_ROOT/"*) echo "Private document target cannot be nested in the legacy private documents source." >&2; exit 1 ;; esac
-fi
-
-[[ "$SOURCE_UPLOAD_ROOT" == "$UPLOAD_STORAGE_ROOT" ]]; then
+  if [[ "$SOURCE_UPLOAD_ROOT" == "$UPLOAD_STORAGE_ROOT" ]]; then
     echo "Source uploads already point at the configured target. Nothing to migrate."
   else
-    case "$UPLOAD_STORAGE_ROOT/" in "$SOURCE_UPLOAD_ROOT/"*) echo "Target uploads cannot be nested inside the legacy uploads source." >&2; exit 1 ;; esac
-    case "$SOURCE_UPLOAD_ROOT/" in "$UPLOAD_STORAGE_ROOT/"*) echo "Legacy uploads cannot be nested inside the target volume." >&2; exit 1 ;; esac
     rsync -a --no-links --ignore-existing --itemize-changes --stats "$SOURCE_UPLOAD_ROOT/" "$UPLOAD_STORAGE_ROOT/"
   fi
 else
@@ -53,12 +92,9 @@ else
 fi
 
 if [[ -d "$SOURCE_PRIVATE_ROOT" ]]; then
-  SOURCE_PRIVATE_ROOT="$(realpath "$SOURCE_PRIVATE_ROOT")"
   if [[ "$SOURCE_PRIVATE_ROOT" == "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]]; then
     echo "Source private documents already point at the configured target. Nothing to migrate."
   else
-    case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$SOURCE_PRIVATE_ROOT/"*) echo "Target private documents cannot be nested inside the legacy private source." >&2; exit 1 ;; esac
-    case "$SOURCE_PRIVATE_ROOT/" in "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Legacy private documents cannot be nested inside the target volume." >&2; exit 1 ;; esac
     rsync -a --no-links --ignore-existing --itemize-changes --stats "$SOURCE_PRIVATE_ROOT/" "$PRIVATE_DOCUMENT_STORAGE_ROOT/"
   fi
 else
