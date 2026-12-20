@@ -80,6 +80,24 @@ function validateProductionConfig(env = process.env) {
   parseCanonicalHttpsOrigin(value(env, 'FRONTEND_URL'), 'FRONTEND_URL', errors);
   parseCanonicalHttpsOrigin(value(env, 'API_PUBLIC_URL'), 'API_PUBLIC_URL', errors);
 
+  const uploadRoot = value(env, 'UPLOAD_STORAGE_ROOT');
+  const privateDocumentRoot = value(env, 'PRIVATE_DOCUMENT_STORAGE_ROOT');
+  if (!uploadRoot || !path.isAbsolute(uploadRoot)) {
+    errors.push('UPLOAD_STORAGE_ROOT must be an absolute path to a mounted persistent upload volume in production.');
+  }
+  if (!privateDocumentRoot || !path.isAbsolute(privateDocumentRoot)) {
+    errors.push('PRIVATE_DOCUMENT_STORAGE_ROOT must be an absolute path to a separate private persistent document volume in production.');
+  }
+  if (uploadRoot && privateDocumentRoot && path.isAbsolute(uploadRoot) && path.isAbsolute(privateDocumentRoot)) {
+    const uploadToPrivate = path.relative(path.resolve(uploadRoot), path.resolve(privateDocumentRoot));
+    const privateToUpload = path.relative(path.resolve(privateDocumentRoot), path.resolve(uploadRoot));
+    const privateInsideUpload = uploadToPrivate === '' || (!uploadToPrivate.startsWith('..' + path.sep) && uploadToPrivate !== '..' && !path.isAbsolute(uploadToPrivate));
+    const uploadInsidePrivate = privateToUpload === '' || (!privateToUpload.startsWith('..' + path.sep) && privateToUpload !== '..' && !path.isAbsolute(privateToUpload));
+    if (privateInsideUpload || uploadInsidePrivate) {
+      errors.push('PRIVATE_DOCUMENT_STORAGE_ROOT and UPLOAD_STORAGE_ROOT must be separate, non-overlapping directories.');
+    }
+  }
+
   const schoolTimeZone = value(env, 'SCHOOL_TIME_ZONE') || 'Asia/Kolkata';
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: schoolTimeZone });
