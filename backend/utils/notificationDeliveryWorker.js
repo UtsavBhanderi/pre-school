@@ -1,0 +1,93 @@
+'use strict';
+
+const NotificationDelivery = require('../models/NotificationDelivery');
+const { sendNotificationEmail } = require('./notificationEmail');
+
+const LOCK_TIMEOUT_MS = 2 * 60 * 1000;
+const MAX_BACKOFF_MS = 60 * 60 * 1000;
+
+function retryDelayMs(attempts) {
+  return Math.min(MAX_BACKOFF_MS, 30 * 1000 * (2 ** Math.max(0, attempts - 1)));
+}
+
+async function processOneNotificationEmail(options = {}) {
+  const now = options.now || new Date();
+  const staleLock = new Date(now.getTime() - LOCK_TIMEOUT_MS);
+  const delivery = await NotificationDelivery.findOneAndUpdate({
+    channel: 'email',
+    $or: [
+      { status: 'pending', nextAttemptAt: { $lte: now } },
+      { status: 'processing', lockedAt: { $lte: staleLock } },
+    ],
+  }, {
+    $set: { status: 'processing', lockedAt: now, lastError: '' },
+    $inc: { attempts: 1 },
+  }, {
+    new: true,
+    sort: { nextAttemptAt: 1, createdAt: 1 },
+  });
+
+  if (!delivery) return { processed: false };
+
+  const result = await (options.sender || sendNotificationEmail)(delivery, options.senderOptions || {});
+  if (result?.sent) {
+    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+      $set: { status: 'sent', sentAt: new Date(), lockedAt: null, lastError: '' },
+    });
+    return { processed: true, sent: true, id: String(delivery._id) };
+  }
+
+  const permanent = Boolean(result?.permanent);
+  const exhausted = delivery.attempts >= delivery.maxAttempts;
+  if (permanent || exhausted) {
+    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+      $set: { status: 'failed', lockedAt: null, lastError: String(result?.reason || 'Email delivery failed').slice(0, 500) },
+    });
+    return { processed: true, sent: false, failed: true, id: String(delivery._id) };
+  }
+
+  await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+    $set: {
+      status: 'pending',
+      lockedAt: null,
+      lastError: String(result?.reason || 'Email delivery failed').slice(0, 500),
+      nextAttemptAt: new Date(now.getTime() + retryDelayMs(delivery.attempts)),
+    },
+    $inc: { retries: 1 },
+  });
+  return { processed: true, sent: false, retrying: true, id: String(delivery._id) };
+}
+
+async function processNotificationEmailBatch({ batchSize = 10, ...options } = {}) {
+  const results = [];
+  for (let index = 0; index < Math.max(1, Math.min(50, Number(batchSize) || 10)); index += 1) {
+    const result = await processOneNotificationEmail(options);
+    if (!result.processed) break;
+    results.push(result);
+  }
+  return results;
+}
+
+function startNotificationDeliveryWorker({ intervalMs = 15000, logger = console } = {}) {
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await processNotificationEmailBatch();
+    } catch (error) {
+      logger.error('Notification email worker failed:', error?.name || 'notification_worker_error');
+    } finally {
+      running = false;
+    }
+  }, Math.max(5000, Number(intervalMs) || 15000));
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
+module.exports = {
+  retryDelayMs,
+  processOneNotificationEmail,
+  processNotificationEmailBatch,
+  startNotificationDeliveryWorker,
+};
