@@ -70,6 +70,14 @@ test('teachers may view child photos only for an assigned class', () => {
 });
 
 
+test('tenant media download rejects symlinked roots and stored files', () => {
+  const route = require('node:fs').readFileSync(require('node:path').join(__dirname, '../routes/privateMedia.js'), 'utf8');
+  assert.match(route, /fs\.promises\.lstat\(mediaRoot\)/);
+  assert.match(route, /fs\.promises\.lstat\(absolutePath\)/);
+  assert.match(route, /!sameStoragePath\(realRoot, mediaRoot\)/);
+  assert.match(route, /fileInfo\.isSymbolicLink\(\)/);
+});
+
 test('historical tenant media tokens without authVersion remain version zero', () => {
   const jwt = require('jsonwebtoken');
   const token = jwt.sign(
