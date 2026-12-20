@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { getAllVideos, createVideo, updateVideo, deleteVideo } = require('../controllers/videoController');
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { videoUploadRateLimit } = require('../middleware/uploadRateLimits');
 const videoUploadRoot = getUploadDirectory('video');
 
 const storage = multer.diskStorage({
@@ -31,8 +32,8 @@ const upload = multer({
 });
 
 router.get('/', getAllVideos);
-router.post('/', upload.single('file'), verifyUploadContent('video'), createVideo);
-router.put('/:id', upload.single('file'), verifyUploadContent('video'), updateVideo);
+router.post('/', videoUploadRateLimit, upload.single('file'), verifyUploadContent('video'), createVideo);
+router.put('/:id', videoUploadRateLimit, upload.single('file'), verifyUploadContent('video'), updateVideo);
 router.delete('/:id', deleteVideo);
 
 module.exports = router;
