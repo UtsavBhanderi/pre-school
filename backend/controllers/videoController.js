@@ -1,11 +1,11 @@
 'use strict';
 
 const mongoose = require('mongoose');
-const path = require('path');
 const Video = require('../models/Video');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
+const { getUploadDirectory } = require('../utils/uploadStorage');
 
-const uploadRoot = path.resolve(__dirname, '../uploads/video');
+const uploadRoot = getUploadDirectory('video');
 const videoFilePath = (file) => file ? 'uploads/video/' + file.filename : '';
 const cleanText = (value, maxLength) => typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 const validExternalUrl = (value) => {
