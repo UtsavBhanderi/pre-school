@@ -382,3 +382,24 @@
 .notification-settings-back:hover {
   background: #f4f7fc;
 }
+
+.notification-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.notification-footer-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f6fb;
+  color: #596b84;
+  font-size: .72rem;
+}
+.notification-footer-actions button:hover {
+  background: #e9effb;
+  color: #2f4fbd;
+}
