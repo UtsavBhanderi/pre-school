@@ -10,6 +10,7 @@ set -euo pipefail
 
 BACKUP_OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-$HOME/pre-school-backups}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
+BACKUP_MAX_UPLOAD_BYTES="${BACKUP_MAX_UPLOAD_BYTES:-21474836480}"
 MONGODUMP_BIN="${MONGODUMP_BIN:-mongodump}"
 
 DATABASE_NAME="$(python3 - "$MONGO_URI" <<'PY'
@@ -100,6 +101,62 @@ with open(path, 'w', encoding='utf-8') as handle:
     }, handle, indent=2)
     handle.write('\n')
 os.chmod(path, 0o600)
+PY
+
+# Validate both storage trees before copying or archiving them. The regular
+# uploads volume has a configurable total size ceiling; private student docs
+# must match the UUID-only names produced by the student-document route.
+python3 - "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" "$BACKUP_MAX_UPLOAD_BYTES" <<'PY'
+import os
+import re
+import sys
+
+uploads_root, documents_root, max_upload_bytes_text = sys.argv[1:]
+max_upload_bytes = int(max_upload_bytes_text)
+if max_upload_bytes < 1:
+    raise ValueError('BACKUP_MAX_UPLOAD_BYTES must be positive')
+
+def safe_relative(root, full_path):
+    relative = os.path.relpath(full_path, root)
+    parts = relative.split(os.sep)
+    if relative.startswith(os.sep) or '\\\\' in relative or any(part in ('', '.', '..') for part in parts):
+        raise ValueError('unsafe path in persistent storage')
+    return relative
+
+upload_bytes = 0
+for current, directories, filenames in os.walk(uploads_root, topdown=True, followlinks=False):
+    for name in list(directories):
+        candidate = os.path.join(current, name)
+        if os.path.islink(candidate) or not os.path.isdir(candidate):
+            raise ValueError('symlink or special directory in upload storage')
+        safe_relative(uploads_root, candidate)
+    for name in filenames:
+        candidate = os.path.join(current, name)
+        if os.path.islink(candidate) or not os.path.isfile(candidate):
+            raise ValueError('symlink or special file in upload storage')
+        safe_relative(uploads_root, candidate)
+        size = os.stat(candidate, follow_symlinks=False).st_size
+        if size < 0:
+            raise ValueError('invalid upload file size')
+        upload_bytes += size
+        if upload_bytes > max_upload_bytes:
+            raise ValueError('upload storage exceeds BACKUP_MAX_UPLOAD_BYTES')
+
+document_pattern = re.compile(
+    r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\\.(pdf|jpg|jpeg|png|webp)',
+    re.I,
+)
+document_bytes = 0
+for entry in os.scandir(documents_root):
+    if not entry.is_file(follow_symlinks=False) or entry.is_symlink() or not document_pattern.fullmatch(entry.name):
+        raise ValueError('unexpected file or folder in private student-document storage')
+    size = entry.stat(follow_symlinks=False).st_size
+    if size < 1 or size > 10 * 1024 * 1024:
+        raise ValueError('private student document size is outside the allowed range')
+    document_bytes += size
+    if document_bytes > 5 * 1024 * 1024 * 1024:
+        raise ValueError('private student documents exceed 5 GB')
+print('validated upload bytes:', upload_bytes, 'private document bytes:', document_bytes)
 PY
 
 # Preserve the relative layout while keeping private student documents outside
