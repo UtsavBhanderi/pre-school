@@ -134,9 +134,11 @@ router.post('/', profileUploadRateLimit, upload.fields([
     const profileData = pickProfileFields(req.body, STUDENT_PROFILE_FIELDS);
     const { firstName, middleName, lastName, standard } = profileData;
     if (!String(firstName || '').trim()) {
+      await cleanupRequestUploads(req);
       return res.status(400).json({ message: 'Student first name is required.' });
     }
     if (!String(standard || '').trim()) {
+      await cleanupRequestUploads(req);
       return res.status(400).json({ message: 'Student standard is required.' });
     }
 
