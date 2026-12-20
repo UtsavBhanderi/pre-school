@@ -5,6 +5,9 @@ const ParentAccount = require('../models/ParentAccount');
 const Student = require('../models/Student');
 const Teacher = require('../models/Teacher');
 const Notification = require('../models/Notification');
+const NotificationDelivery = require('../models/NotificationDelivery');
+const NotificationPreference = require('../models/NotificationPreference');
+const { isNotificationEmailEnabled, getSmtpConfiguration, buildNotificationEmail } = require('./notificationEmail');
 
 function safeInternalHref(value) {
   const href = typeof value === 'string' ? value.trim() : '';
@@ -137,9 +140,79 @@ async function createNotificationsForUsers({
   }));
 
   const result = await Notification.bulkWrite(operations, { ordered: false });
+  let emailQueuedCount = 0;
+  try {
+    const insertedIndexes = Object.keys(result.upsertedIds || {}).map(Number);
+    const insertedUserIds = insertedIndexes
+      .filter((index) => Number.isInteger(index) && ids[index])
+      .map((index) => ids[index]);
+    if (insertedUserIds.length) {
+      const [createdNotifications, users, preferences] = await Promise.all([
+        Notification.find({ userId: { $in: insertedUserIds }, dedupeKey: key }).select('_id userId').lean(),
+        User.find({ _id: { $in: insertedUserIds } }).select('_id email').lean(),
+        NotificationPreference.find({ userId: { $in: insertedUserIds } }).select('userId emailEnabled').lean(),
+      ]);
+      const userById = new Map(users.map((user) => [String(user._id), user]));
+      const preferenceByUser = new Map(preferences.map((item) => [String(item.userId), item]));
+      const emailEnabled = isNotificationEmailEnabled();
+      const smtpConfigured = getSmtpConfiguration().configured;
+      const deliveryOperations = createdNotifications.map((created) => {
+        const user = userById.get(String(created.userId));
+        const preference = preferenceByUser.get(String(created.userId));
+        const email = String(user?.email || '').trim().toLowerCase();
+        const emailValid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+        const emailCopy = buildNotificationEmail(notification);
+        let status = 'pending';
+        let reason = '';
+        if (!emailEnabled) {
+          status = 'skipped';
+          reason = 'School email notifications are disabled.';
+        } else if (preference?.emailEnabled === false) {
+          status = 'skipped';
+          reason = 'This user has disabled email notifications.';
+        } else if (!emailValid) {
+          status = 'skipped';
+          reason = 'This account does not have a valid email address.';
+        } else if (!smtpConfigured) {
+          status = 'skipped';
+          reason = 'SMTP is not fully configured.';
+        }
+        const delivery = {
+          notificationId: created._id,
+          userId: created.userId,
+          channel: 'email',
+          recipient: emailValid ? email : '',
+          subject: emailCopy.subject,
+          text: emailCopy.text,
+          html: emailCopy.html,
+          status,
+          nextAttemptAt: notification.availableAt,
+          lastError: reason,
+          dedupeKey: 'email:' + String(created._id),
+        };
+        return {
+          updateOne: {
+            filter: { dedupeKey: delivery.dedupeKey },
+            update: { $setOnInsert: delivery },
+            upsert: true,
+          },
+        };
+      });
+      if (deliveryOperations.length) {
+        const deliveryResult = await NotificationDelivery.bulkWrite(deliveryOperations, { ordered: false });
+        emailQueuedCount = Number(deliveryResult.upsertedCount || 0);
+      }
+    }
+  } catch (error) {
+    // The in-app event is already durable. Delivery queue failures are logged
+    // separately and never turn a successful school workflow into a failure.
+    console.error('Unable to enqueue notification emails:', error?.name || 'notification_email_queue_error');
+  }
+
   return {
     recipientCount: ids.length,
     createdCount: Number(result.upsertedCount || 0),
+    emailQueuedCount,
   };
 }
 
