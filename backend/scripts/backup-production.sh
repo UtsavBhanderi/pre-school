@@ -80,7 +80,7 @@ import sys
 
 config_path, uri = sys.argv[1:]
 with open(config_path, 'w', encoding='utf-8') as handle:
-    handle.write('uri: ' + json.dumps(uri) + '\\n')
+    handle.write('uri: ' + json.dumps(uri) + '\n')
 os.chmod(config_path, 0o600)
 PY
 "$MONGODUMP_BIN" --config "$MONGO_CONFIG" --db "$DATABASE_NAME" --archive="$TMP_DIR/bundle/mongo.archive.gz" --gzip --readPreference=primary
@@ -98,7 +98,7 @@ with open(path, 'w', encoding='utf-8') as handle:
         'createdAtUtc': created,
         'contents': ['mongo.archive.gz', 'uploads/', 'private-documents/'],
     }, handle, indent=2)
-    handle.write('\\n')
+    handle.write('\n')
 os.chmod(path, 0o600)
 PY
 
