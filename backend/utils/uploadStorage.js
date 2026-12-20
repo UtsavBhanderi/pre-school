@@ -66,6 +66,7 @@ function ensureStorageRoot(directory, mode, env = process.env) {
     // Production roots are mount points supplied by the host. Never create a
     // replacement directory if a persistent volume was not mounted.
     assertRealDirectory(directory);
+    fs.chmodSync(directory, mode);
     return;
   }
   ensureDirectory(directory, mode);
