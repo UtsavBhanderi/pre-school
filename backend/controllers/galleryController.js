@@ -1,11 +1,11 @@
 'use strict';
 
 const mongoose = require('mongoose');
-const path = require('path');
 const Photo = require('../models/Photo');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
+const { getUploadDirectory } = require('../utils/uploadStorage');
 
-const uploadRoot = path.resolve(__dirname, '../uploads/gallery');
+const uploadRoot = getUploadDirectory('gallery');
 const photoFilePath = (file) => file ? '/uploads/gallery/' + file.filename : '';
 
 const addPhoto = async (req, res) => {
