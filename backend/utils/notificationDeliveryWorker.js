@@ -35,10 +35,14 @@ async function processOneNotificationEmail(options = {}) {
   // This makes opting out effective even for email already waiting in the queue.
   const [preference, user] = await Promise.all([
     NotificationPreference.findOne({ userId: delivery.userId }).select('emailEnabled').lean(),
-    User.findById(delivery.userId).select('email').lean(),
+    User.findById(delivery.userId).select('email status').lean(),
   ]);
   let skipReason = '';
-  if (!isNotificationEmailEnabled()) {
+  if (!user) {
+    skipReason = 'Recipient account no longer exists.';
+  } else if (user.status === 'suspended') {
+    skipReason = 'Recipient account has been suspended.';
+  } else if (!isNotificationEmailEnabled()) {
     skipReason = 'School email notifications are disabled.';
   } else if (preference?.emailEnabled === false) {
     skipReason = 'This user has disabled email notifications.';
