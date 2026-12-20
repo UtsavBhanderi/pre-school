@@ -12,8 +12,8 @@ After signing in, open **Start here** in the left menu. It is a launchpad for th
 2. Select the correct date and class.
 3. Mark each child present or absent. Add a reason for an absence when asked.
 4. If attendance has already been saved for that date, the saved statuses load automatically. Correct what needs changing and save again; existing entries are updated instead of duplicated.
-4. Check the class and date once more.
-5. Save and wait for the confirmation message. If you change the class or date after making unsaved changes, the screen asks before discarding them.
+5. Check the class and date once more.
+6. Save and wait for the confirmation message. If you change the class or date after making unsaved changes, the screen asks before discarding them.
 
 ## Register a child
 
@@ -66,7 +66,7 @@ Use **PDF resources** for PDF/worksheet material, **Video resources** for videos
 **Administrators**
 1. Open **School notices** from the menu or use the task finder.
 2. Choose **Write a notice** and enter a clear title and simple message.
-3. Choose the audience (all staff or teachers), importance and start date. You can optionally choose when the notice should stop appearing.
+3. Choose the audience (parents, teachers, both, or the whole school), importance and start date. You can optionally choose when the notice should stop appearing.
 4. Preview the details, then choose **Publish notice**.
 5. Use **Edit** to correct a message or **Archive** to hide an old notice without permanently deleting its history.
 
@@ -77,23 +77,21 @@ Use **PDF resources** for PDF/worksheet material, **Video resources** for videos
 
 The notice board is internal to this software. It does not send WhatsApp, SMS or email messages.
 
-## Submit and review daily teacher work reports (organization workspace)
+## Submit and review daily work reports
 
 **Teachers**
-1. Open **Teacher work reports** and select the correct branch.
-2. Choose the report date and one of your assigned classes.
-3. Enter the subject or activity, start and end times, number of children present, and a clear classroom-work summary.
-4. Check the student count against the registered class roster, then choose **Submit for review**.
-5. A submitted report can be edited until a school administrator reviews it. You can submit one report per class for a given day; open the existing report if you need to correct it.
-6. If an administrator requests follow-up, open **Edit report**, make the correction, and resubmit. The earlier review remains in the report history.
+1. Open the teacher workspace and choose **Daily work report**.
+2. Your assigned class is filled in automatically. Check that it is correct.
+3. Enter your start and end times, subject/activity, student count and a short summary of the work completed.
+4. Submit the report. The system records the date using the school's configured timezone.
+5. Use **Your submitted reports** to search and filter your earlier reports by date, class or activity.
 
 **School administrators**
-1. Select the branch and open **Teacher work reports**.
-2. Filter by date, class or status, then review the teacher's summary, times and student count.
-3. Choose **Mark reviewed** when it is complete, or **Request follow-up** and enter a clear note when something needs clarification.
-4. A report marked **Reviewed** becomes locked. If a correction is required later, follow the school's approved correction process and keep it auditable.
+1. Open **Dashboard → Teacher work reports**.
+2. Filter the school's submissions by date, teacher, class or subject/activity.
+3. Review the reported working hours, student count and classroom summary.
 
-Do not include sensitive family or medical details in a teaching summary. The report list is restricted by organization, branch, assigned teacher/classes and role; it is not the same as the legacy single-school daily-work-report page.
+The current single-school report screen does not provide branch selection, approval statuses or edit/resubmit actions. Contact the administrator promptly if a submitted report needs correction. Avoid including sensitive family or medical details in the classroom summary.
 
 ## If something goes wrong
 
@@ -102,16 +100,21 @@ Do not include sensitive family or medical details in a teaching summary. The re
 - **Can't find a record:** clear list filters and check the class/date. Verify whether the save succeeded before creating another record.
 - **Unsure before editing or deleting:** cancel and ask the administrator. Never share passwords.
 
-## For organization-workspace users: export a report
+## Parent portal access and family features
 
-1. Open **Reports & exports** from the organization workspace.
-2. Select the branch in the top selector before exporting. The report is always limited to that branch.
-3. Choose the **From** and **To** dates. The range can be up to 366 days.
-4. Choose **Download attendance CSV** for attendance date, class, admission number, child name, status and absence reason.
-5. Choose **Download fee CSV** for saved payments and refunds, receipt/invoice references, amount, payment method and refund reason. Only users with fee-report permission see this option.
-6. Open the downloaded CSV in Excel or Google Sheets and verify the branch and dates before sharing it.
+**School administrators**
+1. Open **Dashboard → User access**.
+2. Copy the shared **Parent portal access link** and send the same link to families.
+3. Make sure the child's GR/admission number (or parent email) and registered parent mobile number are correct in the student record.
 
-Report exports are recorded in the audit history. Teachers can export only attendance for their assigned classes. These reports are separate from the legacy single-school report pages; public organization registration remains disabled while other legacy modules are being migrated.
+**Parents**
+1. Open the link shared by the preschool.
+2. Enter the child's GR/admission number or the parent email saved with the school.
+3. Enter the parent mobile number saved in the school record and sign in.
+
+Parents do not create an account or need an invitation. The family portal shows only children linked to the matching family record. It includes attendance, fees, school notices, calendar events, published report cards, homework, private messages/complaints and polls.
+
+**Important:** This sign-in checks the details saved by the school; it does not send an SMS OTP or independently verify current possession of the phone. Contact the preschool office if the registered number is incorrect or has changed.
 
 ## Safe daily habits
 
