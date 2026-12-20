@@ -224,6 +224,7 @@
 }
 @media(max-width:420px) {
   .legacy-parent-topbar { flex-direction:column; }
+  .legacy-parent-topbar > div:first-child { flex:1 1; min-width:0; }
   .legacy-parent-top-actions { flex-direction:row; }
   .legacy-parent-welcome { padding:.9rem; }
   .legacy-parent-welcome-date { align-self:flex-start; }
