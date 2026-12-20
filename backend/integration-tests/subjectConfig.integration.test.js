@@ -107,6 +107,9 @@ test('class subject configuration is validated and locked after academic history
     assert.equal(rejected.status, 400);
     assert.match(rejected.data.message, /10/);
     assert.equal(await Subject.exists({ standard: 'OVER LIMIT CLASS' }), null);
+
+    // Keep this fixture isolated so later tests can assert their own class count.
+    await Subject.deleteOne({ standard: 'TEN SUBJECT CLASS' });
   });
 
   await t.test('unused subject configuration can be updated and retrieved', async () => {
