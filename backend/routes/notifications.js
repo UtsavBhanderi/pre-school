@@ -102,10 +102,16 @@ router.patch('/deliveries/:id/retry', async (req, res) => {
   if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can retry email deliveries.' });
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid delivery record.' });
   try {
+    if (!isNotificationEmailEnabled() || !getSmtpConfiguration().configured) {
+      return res.status(409).json({ message: 'Enable notification emails and configure SMTP before retrying a delivery.' });
+    }
     const delivery = await NotificationDelivery.findOneAndUpdate({
       _id: req.params.id,
       channel: 'email',
-      status: { $in: ['failed', 'skipped'] },
+      $or: [
+        { status: 'failed' },
+        { status: 'skipped', lastError: 'SMTP is not fully configured.' },
+      ],
     }, {
       $set: {
         status: 'pending',
@@ -116,7 +122,7 @@ router.patch('/deliveries/:id/retry', async (req, res) => {
       },
       $inc: { retries: 1 },
     }, { new: true, runValidators: true });
-    if (!delivery) return res.status(404).json({ message: 'No failed email delivery was found to retry.' });
+    if (!delivery) return res.status(404).json({ message: 'No retryable email delivery was found. User opt-outs and invalid email addresses are not retried.' });
     return res.json({ message: 'Email delivery queued for retry.' });
   } catch (error) {
     console.error('Unable to retry notification delivery:', error?.name || 'notification_delivery_retry_error');
