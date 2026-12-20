@@ -181,7 +181,7 @@ router.put('/:id', upload.fields([
     if (files.studentPhoto?.[0]) updatedStudent.studentPhoto = `uploads/students/${files.studentPhoto[0].filename}`;
     if (files.motherPhoto?.[0]) updatedStudent.motherPhoto = `uploads/students/${files.motherPhoto[0].filename}`;
     if (files.fatherPhoto?.[0]) updatedStudent.fatherPhoto = `uploads/students/${files.fatherPhoto[0].filename}`;
-    if (updatedStudent.parentEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(updatedStudent.parentEmail)) {
+    if (updatedStudent.parentEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updatedStudent.parentEmail)) {
       await cleanupRequestUploads(req);
       return res.status(400).json({ message: 'Enter a valid parent email address.' });
     }
