@@ -77,6 +77,21 @@ Use **PDF resources** for PDF/worksheet material, **Video resources** for videos
 
 The notice board is internal to this software. It does not send WhatsApp, SMS or email messages.
 
+## Notifications and email delivery
+
+The bell icon in the administrator, teacher and parent workspace opens the notification inbox. It shows new school updates and an unread count.
+
+1. Select the bell to view recent notifications.
+2. Select an item to mark it as read and open the related school page.
+3. Use **Mark all as read** to clear the unread count, or dismiss an item to archive it.
+4. Select the settings icon to enable or disable email alerts for your account.
+5. On a computer, you can allow desktop browser notifications. These appear while the school portal is running in that browser; they are not guaranteed after the browser or device is closed.
+
+Notifications are generated for relevant notices, school messages, homework, polls, parent messages and replies, absences, fee payments, published report cards, calendar changes and teacher work reports. Parent alerts are limited to the children linked to the family account and the relevant class. Teacher alerts follow the teacher's assigned class.
+
+**School administrators:** open **Email delivery status** to check queued, sending, delivered, failed and skipped email attempts. Use **Send test email to me** to verify SMTP before enabling automatic notification emails. A “Delivered” status means the SMTP provider accepted the email; it does not prove that the recipient opened or read it.
+
+Email delivery requires the school to configure SMTP and set NOTIFICATION_EMAIL_ENABLED=true. Individual users can still turn email alerts off in their notification settings. WhatsApp and SMS delivery are not connected in this release. Browser desktop alerts require permission and the school portal to be running.
 ## Submit and review daily work reports
 
 **Teachers**
