@@ -45,9 +45,11 @@ function getStudentDocumentStorageRoot(env = process.env) {
 }
 
 function assertRealDirectory(directory) {
-  const directoryInfo = fs.lstatSync(directory);
-  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
-    throw new Error('Configured storage directory must be a real directory, not a symlink: ' + path.basename(directory));
+  const resolvedPath = path.resolve(directory);
+  const directoryInfo = fs.lstatSync(resolvedPath);
+  const realPath = fs.realpathSync(resolvedPath);
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory() || realPath !== resolvedPath) {
+    throw new Error('Configured storage directory must not be a symlink or pass through a symlinked parent: ' + path.basename(directory));
   }
 }
 
@@ -90,9 +92,15 @@ function ensureUploadDirectoriesSync(env = process.env) {
 }
 
 async function checkDirectoryWritable(directory) {
-  const stat = await fs.promises.lstat(directory);
-  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Storage path must be a real directory, not a symlink.');
-  await fs.promises.access(directory, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+  const resolvedPath = path.resolve(directory);
+  const [stat, realPath] = await Promise.all([
+    fs.promises.lstat(resolvedPath),
+    fs.promises.realpath(resolvedPath),
+  ]);
+  if (stat.isSymbolicLink() || !stat.isDirectory() || realPath !== resolvedPath) {
+    throw new Error('Storage path must not be a symlink or pass through a symlinked parent.');
+  }
+  await fs.promises.access(resolvedPath, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
 
   const probePath = path.join(directory, '.preschool-storage-check-' + crypto.randomUUID());
   let handle;
