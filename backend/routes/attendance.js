@@ -8,6 +8,7 @@ const Student = require('../models/Student');
 const { getLegacyTeacherScope } = require('../utils/legacyTeacherClass');
 const { reconcileAttendanceEntries } = require('../utils/attendanceReconciliation');
 const { parseDateOnly: parseDateOnlyShared, parseDateInput: parseDateInputShared, getUtcDayBounds: getUtcDayBoundsShared } = require('../utils/dateOnly');
+const { safelyNotifyStudentParents } = require('../utils/notifications');
 
 const VALID_STATUSES = new Set(['present', 'absent']);
 
@@ -210,7 +211,7 @@ router.post('/attendance', async (req, res) => {
     }
 
     const existingStudents = await Student.find({ _id: { $in: [...uniqueStudentIds] } })
-      .select('_id standard')
+      .select('_id standard firstName middleName lastName')
       .lean();
     if (existingStudents.length !== uniqueStudentIds.size) {
       return res.status(400).json({ message: 'One or more students do not exist.' });
@@ -240,6 +241,24 @@ router.post('/attendance', async (req, res) => {
         studentDetails: newEntries,
       });
     }
+
+    const dateKey = date.toISOString().slice(0, 10);
+    const studentById = new Map(existingStudents.map((student) => [String(student._id), student]));
+    await Promise.all(studentDetails
+      .filter((detail) => detail.status === 'absent')
+      .map((detail) => {
+        const student = studentById.get(String(detail.studentId));
+        const studentName = [student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(' ').trim() || 'Your child';
+        return safelyNotifyStudentParents(detail.studentId, {
+          category: 'attendance',
+          title: 'Attendance update',
+          message: studentName + ' was marked absent on ' + dateKey + '.',
+          href: '/parent-portal',
+          priority: 'important',
+          sourceType: 'attendance-absence',
+          sourceId: String(detail.studentId) + ':' + dateKey,
+        });
+      }));
 
     const message = updatedCount && newEntries.length
       ? `Attendance saved. ${updatedCount} existing entries updated and ${newEntries.length} new entries added.`
@@ -292,6 +311,20 @@ router.put('/attendances/:attendanceId/student/:studentId', async (req, res) => 
     detail.status = status;
     detail.reason = status === 'absent' ? reason : '';
     await attendance.save();
+    if (status === 'absent') {
+      const student = await Student.findById(studentId).select('firstName middleName lastName').lean();
+      const studentName = [student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(' ').trim() || 'Your child';
+      const dateKey = new Date(attendance.date).toISOString().slice(0, 10);
+      await safelyNotifyStudentParents(studentId, {
+        category: 'attendance',
+        title: 'Attendance update',
+        message: studentName + ' was marked absent on ' + dateKey + '.',
+        href: '/parent-portal',
+        priority: 'important',
+        sourceType: 'attendance-absence',
+        sourceId: String(studentId) + ':' + dateKey,
+      });
+    }
 
     return res.json({ message: 'Attendance status updated successfully.' });
   } catch (error) {
