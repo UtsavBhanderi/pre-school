@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { createAuthenticatedApi } from "../api.js";
 import { Link, useParams } from "react-router-dom";
@@ -52,6 +52,13 @@ const StudentsReport = ({
 
   const [marks, setMarks] = useState({});
   const [dates, setDates] = useState({});
+  const datesRef = useRef({});
+  const setAssessmentDates = (nextValue) => {
+    const nextDates = typeof nextValue === "function" ? nextValue(datesRef.current) : nextValue;
+    const safeDates = nextDates && typeof nextDates === "object" ? nextDates : {};
+    datesRef.current = safeDates;
+    setDates(safeDates);
+  };
   const [studentSearch, setStudentSearch] = useState("");
   const [resultFilter, setResultFilter] = useState("all");
 
@@ -201,7 +208,7 @@ const StudentsReport = ({
     setSelectedStudent(student);
     setLoadingStudentId(student._id);
     const reusableDates = getReusableDates(student._id);
-    setMarks({}); setDates(reusableDates); setTotal(0); setPercentage(0); setGrade('');
+    setMarks({}); setAssessmentDates(reusableDates); setTotal(0); setPercentage(0); setGrade('');
     setPageError(''); setPageSuccess('');
     try {
       const { data } = await api.get(studentMarksPath(student._id));
@@ -210,14 +217,14 @@ const StudentsReport = ({
         nextMarks[item.subject] = item.mark;
         nextDates[item.subject] = item.date || reusableDates[item.subject] || '';
       });
-      setMarks(nextMarks); setDates(nextDates);
+      setMarks(nextMarks); setAssessmentDates(nextDates);
       setTotal(data.total ?? 0); setPercentage(data.percentage ?? 0); setGrade(data.grade || 'E');
       if (Object.values(reusableDates).some(Boolean) && (data.subjectData || []).some((item) => !item.date)) {
         setPageSuccess('Saved class assessment dates have been filled in. Change any subject date that differs.');
       }
     } catch (error) {
       if (error.response?.status === 404) {
-        setMarks({}); setDates(reusableDates); setTotal(0); setPercentage(0); setGrade('');
+        setMarks({}); setAssessmentDates(reusableDates); setTotal(0); setPercentage(0); setGrade('');
         if (Object.values(reusableDates).some(Boolean)) setPageSuccess('Assessment dates have been reused from saved class entries. Enter only this child’s marks.');
       } else {
         console.error('Unable to load saved marks:', error);
@@ -250,7 +257,7 @@ const StudentsReport = ({
     const subjectData = subjects.map((subject) => ({
       subject,
       mark: Math.round(Number(marks[subject]) * 100) / 100,
-      date: dates[subject] || '',
+      date: datesRef.current[subject] || dates[subject] || '',
     }));
     try {
       const response = await api.post(studentMarksPath(selectedStudent._id), { subjectData });
@@ -268,13 +275,13 @@ const StudentsReport = ({
       if (nextStudent) {
         const nextDates = getReusableDates(nextStudent._id);
         subjectData.forEach((entry) => { if (entry.date) nextDates[entry.subject] = entry.date; });
-        setSelectedStudent(nextStudent); setMarks({}); setDates(nextDates); setTotal(0); setPercentage(0); setGrade("");
+        setSelectedStudent(nextStudent); setMarks({}); setAssessmentDates(nextDates); setTotal(0); setPercentage(0); setGrade("");
         setLoadingStudentId(nextStudent._id);
         try {
           const { data: nextData } = await api.get(studentMarksPath(nextStudent._id));
           const nextMarks = {}; const savedDates = { ...nextDates };
           (nextData.subjectData || []).forEach((item) => { nextMarks[item.subject] = item.mark; savedDates[item.subject] = item.date || savedDates[item.subject] || ""; });
-          setMarks(nextMarks); setDates(savedDates); setTotal(nextData.total ?? 0); setPercentage(nextData.percentage ?? 0); setGrade(nextData.grade || "E");
+          setMarks(nextMarks); setAssessmentDates(savedDates); setTotal(nextData.total ?? 0); setPercentage(nextData.percentage ?? 0); setGrade(nextData.grade || "E");
         } catch (nextError) {
           if (nextError.response?.status !== 404) setPageError(nextError.response?.data?.message || "The next student could not be opened.");
         } finally { setLoadingStudentId(""); }
@@ -523,8 +530,8 @@ const StudentsReport = ({
                 <div className="report-entry-intro"><p>Enter this child’s marks below. Each subject is out of <strong>{outOfMarks}</strong>.</p><span>Dates are filled from saved class entries wherever possible.</span></div>
                 <div className="report-shared-date">
                   <div><label htmlFor="report-common-assessment-date">One date for all subjects</label><small>Choose once to fill all subject dates. You can still change an individual subject below.</small></div>
-                  <input id="report-common-assessment-date" type="date" className="form-control" value={commonAssessmentDate} onChange={(event) => setDates(Object.fromEntries(subjects.map((subject) => [subject, event.target.value])))} />
-                  <button type="button" className="btn btn-outline-primary" onClick={() => setDates((previous) => ({ ...previous, ...getReusableDates(selectedStudent._id) }))} disabled={!Object.values(getReusableDates(selectedStudent._id)).some(Boolean)}>Use class dates</button>
+                  <input id="report-common-assessment-date" type="date" className="form-control" value={commonAssessmentDate} onChange={(event) => setAssessmentDates(Object.fromEntries(subjects.map((subject) => [subject, event.target.value])))} />
+                  <button type="button" className="btn btn-outline-primary" onClick={() => setAssessmentDates((previous) => ({ ...previous, ...getReusableDates(selectedStudent._id) }))} disabled={!Object.values(getReusableDates(selectedStudent._id)).some(Boolean)}>Use class dates</button>
                 </div>
                 <div className="table-responsive report-entry-table-wrap"><table className="table table-hover align-middle report-entry-table">
                   <thead>
@@ -544,7 +551,7 @@ const StudentsReport = ({
                             className="form-control"
                             aria-label={"Assessment date for " + sub}
                             value={dates[sub] || ""}
-                            onChange={(e) => setDates((previous) => ({ ...previous, [sub]: e.target.value }))}
+                            onChange={(e) => setAssessmentDates((previous) => ({ ...previous, [sub]: e.target.value }))}
                           />
                         </td>
                         <td>
@@ -578,7 +585,7 @@ const StudentsReport = ({
                             type="date"
                             className="form-control"
                             value={dates[subject] || ""}
-                            onChange={(event) => setDates((previous) => ({ ...previous, [subject]: event.target.value }))}
+                            onChange={(event) => setAssessmentDates((previous) => ({ ...previous, [subject]: event.target.value }))}
                           />
                         </div>
                         <div>
