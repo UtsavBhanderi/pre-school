@@ -18,11 +18,13 @@ test('report templates preserve saved student marks and historical grading scale
   process.env.JWT_SECRET = process.env.JWT_SECRET || 'integration-only-secret-at-least-32-characters';
   process.env.MONGO_URI = isolatedUri;
   process.env.NODE_ENV = 'test';
+  process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
 
   const { app } = require('../server');
   const User = require('../models/User');
   const Student = require('../models/Student');
   const ReportCard = require('../models/ReportCard');
+  const ParentAccount = require('../models/ParentAccount');
   const Subject = require('../models/Subject');
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
 
@@ -39,13 +41,20 @@ test('report templates preserve saved student marks and historical grading scale
     password: 'ReportAdminPassword123',
     role: 'admin',
   });
-  const token = jwt.sign(
+  const adminToken = jwt.sign(
     { user: { id: String(admin._id), role: 'admin', authVersion: 0 } },
     process.env.JWT_SECRET,
     { expiresIn: '1h' },
   );
 
-  async function api(pathname, { method = 'GET', body } = {}) {
+  const parent = await User.create({ username: 'Report Parent ' + tag, email: 'report-parent-' + tag + '@example.test', password: 'ReportParentPassword123', role: 'parent' });
+  const parentToken = jwt.sign(
+    { user: { id: String(parent._id), role: 'parent', authVersion: 0 } },
+    process.env.JWT_SECRET,
+    { expiresIn: '1h' },
+  );
+
+  async function api(pathname, { method = 'GET', body, token = adminToken } = {}) {
     const response = await fetch(new URL(pathname, 'http://127.0.0.1:' + server.address().port), {
       method,
       headers: {
@@ -81,6 +90,11 @@ test('report templates preserve saved student marks and historical grading scale
     standard: 'ENG JR.',
     description: '100',
     students: [student._id],
+  });
+  await ParentAccount.create({
+    userId: parent._id,
+    studentIds: [student._id],
+    registeredPhone: '9876543210',
   });
   student.marks.push({
     reportId: historicalReport._id,
@@ -118,6 +132,17 @@ test('report templates preserve saved student marks and historical grading scale
       { headers: { 'x-auth-token': token } },
     );
     assert.equal(forbidden.status, 403);
+  });
+
+  await t.test('publishing a report card alerts only the linked parent account', async () => {
+    const published = await api('/api/reportCard/' + historicalReport._id + '/publish', { method: 'POST' });
+    assert.equal(published.status, 200);
+    const parentInbox = await api('/api/notifications', { token: parentToken });
+    assert.ok(parentInbox.data.notifications.some((item) =>
+      item.category === 'report_card'
+      && item.sourceType === 'published-report-card'
+      && item.sourceId.startsWith(String(historicalReport._id))
+    ));
   });
 
   await t.test('templates include students admitted after creation and allow marks entry', async () => {
