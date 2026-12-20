@@ -29,6 +29,7 @@ test('single-school parent engagement supports homework, private messages and po
   const ParentPoll = require('../models/ParentPoll');
   const SchoolMessage = require('../models/SchoolMessage');
   const Announcement = require('../models/Announcement');
+  const Notification = require('../models/Notification');
   const Attendance = require('../models/Attendance');
   const { getTodayInTimeZone } = require('../utils/zonedDate');
   const { parseDateOnly } = require('../utils/dateOnly');
@@ -95,7 +96,7 @@ test('single-school parent engagement supports homework, private messages and po
 
   t.after(async () => {
     await Promise.allSettled([
-      HomeworkAssignment.deleteMany({}), ParentComplaint.deleteMany({}), ParentPoll.deleteMany({}), SchoolMessage.deleteMany({}), Announcement.deleteMany({}),
+      HomeworkAssignment.deleteMany({}), ParentComplaint.deleteMany({}), ParentPoll.deleteMany({}), SchoolMessage.deleteMany({}), Announcement.deleteMany({}), Notification.deleteMany({}),
       ParentAccount.deleteMany({}), Teacher.deleteOne({ _id: teacherProfile._id }), Student.deleteMany({ _id: { $in: [student._id, otherStudent._id, withdrawnStudent._id, differentClassStudent._id] } }),
       User.deleteMany({ _id: { $in: [admin._id, parent._id, outsider._id, teacher._id, unassignedTeacher._id, withdrawnParent._id] } }),
       mongoose.connection.dropDatabase(),
@@ -151,6 +152,12 @@ test('single-school parent engagement supports homework, private messages and po
     });
     assert.equal(published.status, 201);
     homeworkId = published.data.homeworkId;
+    const [parentInboxAfterHomework, teacherInboxAfterHomework] = await Promise.all([
+      api('/api/notifications', { token: parentToken }),
+      api('/api/notifications', { token: teacherToken }),
+    ]);
+    assert.ok(parentInboxAfterHomework.data.notifications.some((item) => item.sourceType === 'homework-assignment' && item.sourceId === homeworkId));
+    assert.ok(teacherInboxAfterHomework.data.notifications.some((item) => item.sourceType === 'homework-assignment-staff' && item.sourceId === homeworkId));
     const list = await api('/api/school-engagement/parent/homework', { token: parentToken });
     assert.equal(list.status, 200);
     assert.equal(list.data.homework.length, 1);
@@ -162,6 +169,12 @@ test('single-school parent engagement supports homework, private messages and po
       token: parentToken, method: 'POST', body: { studentId: String(student._id), responseText: 'We practised red, blue and green.' },
     });
     assert.equal(completed.status, 200);
+    const [teacherInboxAfterSubmission, adminInboxAfterSubmission] = await Promise.all([
+      api('/api/notifications', { token: teacherToken }),
+      api('/api/notifications', { token: adminToken }),
+    ]);
+    assert.ok(teacherInboxAfterSubmission.data.notifications.some((item) => item.sourceType === 'homework-submission'));
+    assert.ok(adminInboxAfterSubmission.data.notifications.some((item) => item.sourceType === 'homework-submission-admin'));
     const after = await api('/api/school-engagement/parent/homework', { token: parentToken });
     assert.equal(after.data.homework[0].children[0].submitted, true);
     assert.equal(after.data.homework[0].children[0].responseText, 'We practised red, blue and green.');
@@ -192,6 +205,9 @@ test('single-school parent engagement supports homework, private messages and po
     });
     assert.equal(created.status, 201);
     complaintId = created.data.complaintId;
+    const adminInboxAfterComplaint = await api('/api/notifications', { token: adminToken });
+    const complaintAlert = adminInboxAfterComplaint.data.notifications.find((item) => item.category === 'parent_complaint' && item.sourceId === complaintId);
+    assert.ok(complaintAlert, 'A new private parent message should alert administrators.');
     const parentList = await api('/api/school-engagement/parent/complaints', { token: parentToken });
     assert.equal(parentList.data.complaints.length, 1);
     const outsiderList = await api('/api/school-engagement/parent/complaints', { token: outsiderToken });
@@ -203,7 +219,11 @@ test('single-school parent engagement supports homework, private messages and po
       body: { status: 'resolved', schoolReply: 'Thank you. The class teacher will call you today.' },
     });
     assert.equal(reply.status, 200);
-    const updated = await api('/api/school-engagement/parent/complaints', { token: parentToken });
+    const [updated, parentInboxAfterReply] = await Promise.all([
+      api('/api/school-engagement/parent/complaints', { token: parentToken }),
+      api('/api/notifications', { token: parentToken }),
+    ]);
+    assert.ok(parentInboxAfterReply.data.notifications.some((item) => item.category === 'complaint_reply' && item.sourceId === complaintId), 'A school reply should notify the linked parent account.');
     assert.equal(updated.data.complaints[0].status, 'resolved');
     assert.match(updated.data.complaints[0].schoolReply, /class teacher/);
   });
@@ -241,6 +261,12 @@ test('single-school parent engagement supports homework, private messages and po
     assert.equal(teacherNotices.status, 200);
     assert.ok(parentNotices.data.some((item) => item._id === everyoneNotice.data.announcement._id));
     assert.ok(teacherNotices.data.some((item) => item._id === everyoneNotice.data.announcement._id));
+    const [parentNoticeInbox, teacherNoticeInbox] = await Promise.all([
+      api('/api/notifications', { token: parentToken }),
+      api('/api/notifications', { token: teacherToken }),
+    ]);
+    assert.ok(parentNoticeInbox.data.notifications.some((item) => item.category === 'announcement' && item.sourceId === everyoneNotice.data.announcement._id));
+    assert.ok(teacherNoticeInbox.data.notifications.some((item) => item.category === 'announcement' && item.sourceId === everyoneNotice.data.announcement._id));
 
     const teachersOnly = await api('/api/announcements', {
       token: adminToken, method: 'POST',
@@ -583,6 +609,27 @@ test('single-school parent engagement supports homework, private messages and po
       body: { studentId: String(withdrawnStudent._id), category: 'general', subject: 'Leaving documents', message: 'Please share the leaving certificate process.' },
     });
     assert.equal(complaint.status, 201);
+  });
+
+  await t.test('notification inbox is private, supports read-all and refuses cross-account reads', async () => {
+    const [parentInbox, adminInbox] = await Promise.all([
+      api('/api/notifications', { token: parentToken }),
+      api('/api/notifications', { token: adminToken }),
+    ]);
+    assert.equal(parentInbox.status, 200);
+    assert.ok(parentInbox.data.unreadCount > 0);
+    const homeworkAlert = parentInbox.data.notifications.find((item) => item.sourceId === homeworkId && item.category === 'homework');
+    assert.ok(homeworkAlert);
+    const crossAccountRead = await api('/api/notifications/' + adminInbox.data.notifications[0].id + '/read', { token: parentToken, method: 'PATCH' });
+    assert.equal(crossAccountRead.status, 404);
+    const readOne = await api('/api/notifications/' + homeworkAlert.id + '/read', { token: parentToken, method: 'PATCH' });
+    assert.equal(readOne.status, 200);
+    const readAll = await api('/api/notifications/read-all', { token: parentToken, method: 'PATCH' });
+    assert.equal(readAll.status, 200);
+    const afterReadAll = await api('/api/notifications', { token: parentToken });
+    assert.equal(afterReadAll.data.unreadCount, 0);
+    const archive = await api('/api/notifications/' + homeworkAlert.id + '/archive', { token: parentToken, method: 'PATCH' });
+    assert.equal(archive.status, 200);
   });
 
   await t.test('parent cannot submit homework for a child outside its saved allow-list', async () => {
