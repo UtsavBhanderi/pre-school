@@ -15,6 +15,7 @@ const PAGE_META = [
   ["/dashboard/help", "Help & guides", "Step-by-step instructions for common school tasks."],
   ["/dashboard/notices", "Notices for staff", "Share a school notice with parents, teachers or both."],
   ["/dashboard/communications", "Parent communication", "Publish homework and polls, and reply to family messages."],
+  ["/dashboard/notification-delivery", "Email delivery status", "Review email notification attempts and retry failed sends."],
   ["/dashboard/feesOverview", "Fee summary", "See money collected and fees still due."],
   ["/dashboard/attendanceOverview", "Past attendance", "Review saved attendance and absences."],
   ["/dashboard/studentRegister", "Children and families", "Add a child or find an existing family record."],
@@ -54,6 +55,7 @@ const COMMANDS = [
   { label: "Help & guides", detail: "Read simple instructions and troubleshoot", to: "/dashboard/help", terms: "support help how to error problem" },
   { label: "School notices", detail: "Publish reminders and updates for parents, teachers or everyone", to: "/dashboard/notices", terms: "announcement notice memo communication teachers" },
   { label: "Parent communication", detail: "Send messages and polls to parents or teachers, publish homework, and answer family messages", to: "/dashboard/communications", terms: "homework complaints feedback polls family" },
+  { label: "Email delivery status", detail: "Review delivery attempts and retry failed notification emails", to: "/dashboard/notification-delivery", terms: "email delivery notification failed retry SMTP" },
 ];
 
 export default function LayoutAdmin() {
