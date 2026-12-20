@@ -4,6 +4,8 @@ const express = require('express');
 const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
 const Fees = require('../models/Fee');
+const Student = require('../models/Student');
+const { safelyNotifyStudentParents } = require('../utils/notifications');
 const FeeReceiptCounter = require('../models/FeeReceiptCounter');
 const { STANDARD_FEES } = require('../config/standardFees');
 const { asAmount, calculateRemaining } = require('../utils/feeMath');
@@ -19,6 +21,36 @@ const {
 } = require('../utils/feeCollectionDateRanges');
 
 const router = express.Router();
+
+async function notifyParentsAboutFeePayments(fee, payments = []) {
+  if (!fee?.stuNo || !Array.isArray(payments) || !payments.length) return;
+  try {
+    const student = await Student.findOne({ stuNo: fee.stuNo })
+      .select('_id firstName middleName lastName')
+      .lean();
+    if (!student) return;
+    const studentName = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ').trim() || fee.studentName || 'Your child';
+    await Promise.all(payments.map((payment, index) => {
+      const receiptKey = String(payment?._id || payment?.receiptNumber || [payment?.date, payment?.amount, index].join(':'));
+      const amount = asAmount(payment?.amount);
+      const message = 'A payment of ₹' + amount.toLocaleString('en-IN') + ' was recorded for ' + studentName +
+        (payment?.date ? ' on ' + String(payment.date) : '') + '.';
+      return safelyNotifyStudentParents(student._id, {
+        category: 'fee_payment',
+        title: 'Fee payment received',
+        message,
+        href: '/parent-portal',
+        priority: 'normal',
+        sourceType: 'fee-payment',
+        sourceId: String(fee._id) + ':' + receiptKey,
+        dedupeKey: 'fee-payment:' + String(fee._id) + ':' + receiptKey,
+        emailDelivery: false,
+      });
+    }));
+  } catch (error) {
+    console.error('Fee record saved, but parent in-app notification failed:', error?.name || 'fee_notification_error');
+  }
+}
 
 const formatPaymentMessage = (fee) => {
   const lastPayment = Array.isArray(fee.paymentDetails) && fee.paymentDetails.length
@@ -202,6 +234,7 @@ router.post('/create', async (req, res) => {
       ...feeData,
       totalFeesRemaining: calculateRemaining(amounts.value.totalStandardFees, amounts.value.totalFeesPaid, amounts.value.discount),
     });
+    await notifyParentsAboutFeePayments(fee, fee.paymentDetails || []);
     return res.status(201).json(fee);
   } catch (error) {
     console.error('Failed to create fee record:', error?.name || 'database_error');
@@ -282,6 +315,10 @@ router.put('/update/:id', async (req, res) => {
     if (amounts.value.totalFeesPaid > asAmount(existing.totalFeesPaid)) {
       try { await sendFeeEmail(updatedFees); }
       catch (emailError) { console.error('Fee record saved, but email notification failed:', emailError?.name || 'email_error'); }
+    }
+    if (paymentHistory) {
+      const previousPaymentCount = Array.isArray(existing.paymentDetails) ? existing.paymentDetails.length : 0;
+      await notifyParentsAboutFeePayments(updatedFees, (updatedFees.paymentDetails || []).slice(previousPaymentCount));
     }
     return res.json(updatedFees);
   } catch (error) {
