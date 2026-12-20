@@ -132,7 +132,14 @@ try:
     if not isinstance(source_endpoint_sha256, str) or not re.fullmatch(r'[a-f0-9]{64}', source_endpoint_sha256):
         raise ValueError('manifest source endpoint fingerprint is invalid')
     if target_endpoint_sha256 == source_endpoint_sha256:
-        raise ValueError('restore target must be a different MongoDB deployment from the source backup')
+        same_endpoint_enabled = os.environ.get('RESTORE_ALLOW_SAME_SOURCE_ENDPOINT', '') == 'YES'
+        expected_confirmation = 'RESTORE SAME SOURCE DATABASE ' + target_name
+        same_endpoint_confirmation = os.environ.get('RESTORE_SAME_SOURCE_ENDPOINT_CONFIRM', '')
+        if not same_endpoint_enabled or same_endpoint_confirmation != expected_confirmation:
+            raise ValueError(
+                'restore target matches the source MongoDB endpoint; set RESTORE_ALLOW_SAME_SOURCE_ENDPOINT=YES '
+                + 'and RESTORE_SAME_SOURCE_ENDPOINT_CONFIRM="' + expected_confirmation + '" only for an approved disaster recovery'
+            )
     if manifest.get('contents') != ['mongo.archive.gz', 'uploads/', 'private-documents/']:
         raise ValueError('backup manifest contents are incomplete or unsupported')
     print(target_name)
@@ -141,7 +148,11 @@ except Exception as error:
     raise SystemExit(2)
 PY
 )" || exit 1
-echo "Restoring MongoDB database \"$DATABASE_NAME\". The target database will be dropped and recreated from the backup."
+if [[ "${RESTORE_ALLOW_SAME_SOURCE_ENDPOINT:-NO}" == "YES" ]]; then
+  echo "WARNING: restoring database \"$DATABASE_NAME\" back to the source MongoDB deployment. This is an explicitly confirmed disaster-recovery operation."
+else
+  echo "Restoring MongoDB database \"$DATABASE_NAME\" to a separate endpoint. The target database will be dropped and recreated from the backup."
+fi
 mongorestore --config "$MONGO_CONFIG" --archive="$TMP_DIR/restore/mongo.archive.gz" --gzip --drop --objcheck --stopOnError
 
 # --delete is intentional: the restored file volumes must match the same
