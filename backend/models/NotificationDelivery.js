@@ -13,6 +13,7 @@ const NotificationDeliverySchema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'processing', 'sent', 'failed', 'skipped'], default: 'pending', required: true, index: true },
   attempts: { type: Number, min: 0, default: 0 },
   retries: { type: Number, min: 0, default: 0 },
+  manualRetries: { type: Number, min: 0, max: 3, default: 0 },
   maxAttempts: { type: Number, min: 1, max: 10, default: 5 },
   nextAttemptAt: { type: Date, default: Date.now },
   lockedAt: { type: Date, default: null },
