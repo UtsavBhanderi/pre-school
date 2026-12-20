@@ -46,6 +46,10 @@ function getStudentDocumentStorageRoot(env = process.env) {
 
 function ensureDirectory(directory, mode) {
   fs.mkdirSync(directory, { recursive: true, mode });
+  const directoryInfo = fs.lstatSync(directory);
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new Error('Configured storage directory must be a real directory, not a symlink: ' + path.basename(directory));
+  }
   try {
     fs.chmodSync(directory, mode);
   } catch (error) {
@@ -71,8 +75,8 @@ function ensureUploadDirectoriesSync(env = process.env) {
 }
 
 async function checkDirectoryWritable(directory) {
-  const stat = await fs.promises.stat(directory);
-  if (!stat.isDirectory()) throw new Error('Storage path is not a directory.');
+  const stat = await fs.promises.lstat(directory);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Storage path must be a real directory, not a symlink.');
   await fs.promises.access(directory, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
 
   const probePath = path.join(directory, '.preschool-storage-check-' + crypto.randomUUID());
