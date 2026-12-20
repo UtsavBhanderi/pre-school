@@ -6,7 +6,7 @@ import {
   MdFactCheck, MdPictureAsPdf, MdVideoLibrary, MdPhotoLibrary,
   MdAssessment, MdManageAccounts, MdLogout, MdSchool, MdChecklist,
   MdHome, MdHelpOutline, MdCampaign, MdExpandMore, MdDashboard, MdForum,
-  MdChevronLeft, MdChevronRight, MdQueryStats,
+  MdChevronLeft, MdChevronRight, MdQueryStats, MdNotifications,
 } from "react-icons/md";
 
 const navigation = [
@@ -33,6 +33,7 @@ const navigation = [
       { to: "/dashboard/calendar", label: "Events and holidays", icon: MdCalendarMonth },
       { to: "/dashboard/notices", label: "Notices for staff", icon: MdCampaign },
       { to: "/dashboard/communications", label: "Parent communication", icon: MdForum },
+      { to: "/dashboard/notification-delivery", label: "Email delivery status", icon: MdNotifications },
       { to: "/dashboard/gallery", label: "School photos", icon: MdPhotoLibrary },
     ],
   },
