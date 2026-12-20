@@ -12,17 +12,19 @@ set -euo pipefail
 [[ "$RESTORE_CONFIRM" == "YES" ]] || { echo "Restore not confirmed. Set RESTORE_CONFIRM=YES." >&2; exit 1; }
 [[ "$RESTORE_DROP_DATABASE" == "YES" ]] || { echo "Full restore requires RESTORE_DROP_DATABASE=YES. The selected MongoDB database will be replaced." >&2; exit 1; }
 [[ -f "$BACKUP_FILE" && -f "$BACKUP_AGE_IDENTITY_FILE" ]] || { echo "Backup file and age identity file must exist." >&2; exit 1; }
-if [[ -f "$BACKUP_FILE.sha256" ]]; then
-  (cd "$(dirname "$BACKUP_FILE")" && sha256sum -c "$(basename "$BACKUP_FILE").sha256")
-fi
+[[ ! -L "$BACKUP_FILE" && ! -L "$BACKUP_AGE_IDENTITY_FILE" ]] || { echo "Backup and age identity inputs must not be symlinks." >&2; exit 1; }
+[[ -f "$BACKUP_FILE.sha256" && ! -L "$BACKUP_FILE.sha256" ]] || { echo "A non-symlink SHA-256 sidecar is required for restore." >&2; exit 1; }
+(cd "$(dirname "$BACKUP_FILE")" && sha256sum -c "$(basename "$BACKUP_FILE").sha256")
+chmod 600 "$BACKUP_AGE_IDENTITY_FILE"
 [[ "$UPLOAD_STORAGE_ROOT" == /* && "$PRIVATE_DOCUMENT_STORAGE_ROOT" == /* ]] || { echo "Both restore storage roots must be absolute paths." >&2; exit 1; }
+[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both target persistent volume roots must already exist." >&2; exit 1; }
+[[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Restore storage roots must not be symlinks." >&2; exit 1; }
 
 command -v age >/dev/null 2>&1 || { echo "age is required." >&2; exit 1; }
 command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
 command -v mongorestore >/dev/null 2>&1 || { echo "mongorestore is required (MongoDB Database Tools)." >&2; exit 1; }
 command -v rsync >/dev/null 2>&1 || { echo "rsync is required." >&2; exit 1; }
 
-mkdir -p "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT"
 UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
 PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
 [[ "$UPLOAD_STORAGE_ROOT" != "/" && "$PRIVATE_DOCUMENT_STORAGE_ROOT" != "/" ]] || { echo "A storage root cannot be the filesystem root." >&2; exit 1; }
@@ -47,7 +49,10 @@ mongorestore --uri="$MONGO_URI" --archive="$TMP_DIR/restore/mongo.archive.gz" --
 # point-in-time snapshot as the database records.
 rsync -a --delete "$TMP_DIR/restore/uploads/" "$UPLOAD_STORAGE_ROOT/"
 rsync -a --delete "$TMP_DIR/restore/private-documents/" "$PRIVATE_DOCUMENT_STORAGE_ROOT/"
+chmod 750 "$UPLOAD_STORAGE_ROOT"
 chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+find "$UPLOAD_STORAGE_ROOT" -type d -exec chmod 750 {} +
+find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type d -exec chmod 700 {} +
 find "$UPLOAD_STORAGE_ROOT" -type f -exec chmod 600 {} +
 find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type f -exec chmod 600 {} +
 
