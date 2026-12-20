@@ -98,6 +98,22 @@ Production uploads must live on durable storage that survives an application res
 
 The API uses UUID filenames, checks file signatures, enforces per-account upload limits, keeps student documents outside the regular upload root and checks all six storage directories for write access. `/api/ready` reports storage readiness without disclosing the absolute paths. A writable directory alone does not prove that a hosting provider mounted persistent storage: verify the actual volume attachment in the hosting control panel before opening the school portal.
 
+### Move existing uploads to the persistent volumes
+
+For an installation that already has files in the local `backend/uploads` and `backend/private-files/student-documents` folders:
+
+1. Back up MongoDB and both local folders first.
+2. Provision and mount both durable target volumes, then set `UPLOAD_STORAGE_ROOT` and `PRIVATE_DOCUMENT_STORAGE_ROOT` in `backend/.env`.
+3. Confirm both target directories exist and are writable before starting the production API.
+4. With the API stopped for a consistent copy, run:
+
+```bash
+cd backend
+STORAGE_MIGRATION_CONFIRM=YES npm run storage:migrate
+```
+
+The command reads the configured backend `.env`, copies missing files only, skips symlinks, does not overwrite files already at the target, and never deletes the originals. Review the rsync output and verify file counts/checksums before starting the API with the new roots. Keep the originals until production photos and document downloads have been tested and the new volumes have been backed up.
+
 ### Encrypted backup and restore
 
 Install MongoDB Database Tools (`mongodump` / `mongorestore`), `age`, `tar`, `rsync` and `sha256sum` on the backup host. Generate an age key pair once:
