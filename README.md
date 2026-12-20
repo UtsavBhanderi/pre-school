@@ -127,7 +127,7 @@ Keep the identity file in an offline/secrets vault; configure only its public re
 
 ```bash
 cd backend
-npm run backup:production
+BACKUP_QUIESCED=YES npm run backup:production
 ```
 
 The script creates an encrypted archive containing a MongoDB dump and both file volumes, then writes a SHA-256 checksum. Copy the encrypted backup off-host (for example to a separately secured object-storage bucket) and configure a daily schedule with your hosting platform or system scheduler. Keep the age identity separate from the backup destination. Run backups during a maintenance window with uploads paused, or use consistent filesystem snapshots, so the database dump and file snapshot represent the same point in time.
