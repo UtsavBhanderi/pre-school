@@ -18,6 +18,7 @@ test('single-school parent engagement supports homework, private messages and po
   process.env.MONGO_URI = isolatedUri;
   process.env.NODE_ENV = 'test';
   process.env.SINGLE_SCHOOL_NAME = 'Engagement Test School';
+  process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
 
   const { app } = require('../server');
   const User = require('../models/User');
@@ -30,6 +31,8 @@ test('single-school parent engagement supports homework, private messages and po
   const SchoolMessage = require('../models/SchoolMessage');
   const Announcement = require('../models/Announcement');
   const Notification = require('../models/Notification');
+  const NotificationDelivery = require('../models/NotificationDelivery');
+  const NotificationPreference = require('../models/NotificationPreference');
   const Attendance = require('../models/Attendance');
   const { getTodayInTimeZone } = require('../utils/zonedDate');
   const { parseDateOnly } = require('../utils/dateOnly');
@@ -96,7 +99,7 @@ test('single-school parent engagement supports homework, private messages and po
 
   t.after(async () => {
     await Promise.allSettled([
-      HomeworkAssignment.deleteMany({}), ParentComplaint.deleteMany({}), ParentPoll.deleteMany({}), SchoolMessage.deleteMany({}), Announcement.deleteMany({}), Notification.deleteMany({}),
+      HomeworkAssignment.deleteMany({}), ParentComplaint.deleteMany({}), ParentPoll.deleteMany({}), SchoolMessage.deleteMany({}), Announcement.deleteMany({}), Notification.deleteMany({}), NotificationDelivery.deleteMany({}), NotificationPreference.deleteMany({}),
       ParentAccount.deleteMany({}), Teacher.deleteOne({ _id: teacherProfile._id }), Student.deleteMany({ _id: { $in: [student._id, otherStudent._id, withdrawnStudent._id, differentClassStudent._id] } }),
       User.deleteMany({ _id: { $in: [admin._id, parent._id, outsider._id, teacher._id, unassignedTeacher._id, withdrawnParent._id] } }),
       mongoose.connection.dropDatabase(),
@@ -158,6 +161,12 @@ test('single-school parent engagement supports homework, private messages and po
     ]);
     assert.ok(parentInboxAfterHomework.data.notifications.some((item) => item.sourceType === 'homework-assignment' && item.sourceId === homeworkId));
     assert.ok(teacherInboxAfterHomework.data.notifications.some((item) => item.sourceType === 'homework-assignment-staff' && item.sourceId === homeworkId));
+    const emailQueue = await NotificationDelivery.find({
+      userId: { $in: [parent._id, teacher._id] },
+      dedupeKey: { $regex: '^email:' },
+    }).lean();
+    assert.ok(emailQueue.some((item) => String(item.userId) === String(parent._id) && item.status === 'skipped' && /disabled/i.test(item.lastError)));
+    assert.ok(emailQueue.some((item) => String(item.userId) === String(teacher._id) && item.status === 'skipped'));
     const list = await api('/api/school-engagement/parent/homework', { token: parentToken });
     assert.equal(list.status, 200);
     assert.equal(list.data.homework.length, 1);
@@ -618,6 +627,19 @@ test('single-school parent engagement supports homework, private messages and po
     ]);
     assert.equal(parentInbox.status, 200);
     assert.ok(parentInbox.data.unreadCount > 0);
+    const initialPreferences = await api('/api/notifications/preferences', { token: parentToken });
+    assert.equal(initialPreferences.status, 200);
+    assert.equal(initialPreferences.data.emailEnabled, true);
+    assert.equal(initialPreferences.data.emailAvailable, false);
+    const savedPreferences = await api('/api/notifications/preferences', { token: parentToken, method: 'PATCH', body: { emailEnabled: false } });
+    assert.equal(savedPreferences.status, 200);
+    const refreshedPreferences = await api('/api/notifications/preferences', { token: parentToken });
+    assert.equal(refreshedPreferences.data.emailEnabled, false);
+    const deliveryAdminView = await api('/api/notifications/deliveries', { token: adminToken });
+    assert.equal(deliveryAdminView.status, 200);
+    assert.ok(deliveryAdminView.data.summary.skipped > 0);
+    const parentDeliveryDenied = await api('/api/notifications/deliveries', { token: parentToken });
+    assert.equal(parentDeliveryDenied.status, 403);
     const homeworkAlert = parentInbox.data.notifications.find((item) => item.sourceId === homeworkId && item.category === 'homework');
     assert.ok(homeworkAlert);
     const crossAccountRead = await api('/api/notifications/' + adminInbox.data.notifications[0].id + '/read', { token: parentToken, method: 'PATCH' });
