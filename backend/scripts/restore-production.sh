@@ -57,7 +57,7 @@ while IFS= read -r member; do
   case "$normalized" in
     ""|.) ;;
     /*|..|../*|*/../*|*/..) echo "Backup archive contains an unsafe path." >&2; exit 1 ;;
-    mongo.archive.gz|uploads|uploads/*|private-documents|private-documents/*) ;;
+    mongo.archive.gz|manifest.json|uploads|uploads/*|private-documents|private-documents/*) ;;
     *) echo "Backup archive contains an unexpected path: $normalized" >&2; exit 1 ;;
   esac
 done < "$ARCHIVE_MEMBERS"
@@ -68,11 +68,54 @@ if awk 'substr($0, 1, 1) ~ /[lhbcp]/ { found = 1 } END { exit found ? 0 : 1 }' "
 fi
 tar --no-same-owner --no-same-permissions -xzf "$TMP_DIR/backup.tar.gz" -C "$TMP_DIR/restore"
 
-[[ -s "$TMP_DIR/restore/mongo.archive.gz" ]] || { echo "Backup does not contain a MongoDB archive." >&2; exit 1; }
+[[ -s "$TMP_DIR/restore/mongo.archive.gz" && -s "$TMP_DIR/restore/manifest.json" ]] || { echo "Backup does not contain a MongoDB archive and manifest." >&2; exit 1; }
 [[ -d "$TMP_DIR/restore/uploads" && -d "$TMP_DIR/restore/private-documents" ]] || { echo "Backup does not contain both file-storage volumes." >&2; exit 1; }
 
-echo "Restoring MongoDB. The target database will be dropped and recreated from the backup."
-mongorestore --uri="$MONGO_URI" --archive="$TMP_DIR/restore/mongo.archive.gz" --gzip --drop
+DATABASE_NAME="$(python3 - "$MONGO_URI" "$TMP_DIR/restore/manifest.json" <<'PY'
+import json
+import re
+import sys
+from urllib.parse import unquote, urlsplit
+
+try:
+    parsed = urlsplit(sys.argv[1])
+    if parsed.scheme not in ('mongodb', 'mongodb+srv'):
+        raise ValueError('unsupported MongoDB URI scheme')
+    target_name = unquote(parsed.path.lstrip('/').split('/', 1)[0])
+    if not target_name or not re.fullmatch(r'[A-Za-z0-9_-]{1,63}', target_name):
+        raise ValueError('MONGO_URI must name one database')
+    with open(sys.argv[2], encoding='utf-8') as handle:
+        manifest = json.load(handle)
+    if manifest.get('format') != 'pre-school-full-backup-v1':
+        raise ValueError('unsupported full-backup manifest format')
+    source_name = manifest.get('databaseName')
+    if not isinstance(source_name, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,63}', source_name):
+        raise ValueError('manifest database name is invalid')
+    if target_name != source_name:
+        raise ValueError('MONGO_URI database name must match the database recorded in the backup manifest')
+    if manifest.get('contents') != ['mongo.archive.gz', 'uploads/', 'private-documents/']:
+        raise ValueError('backup manifest contents are incomplete or unsupported')
+    print(target_name)
+except Exception as error:
+    print('Backup manifest or target database is invalid: ' + str(error), file=sys.stderr)
+    raise SystemExit(2)
+PY
+)" || exit 1
+
+MONGO_CONFIG="$TMP_DIR/mongorestore.yml"
+python3 - "$MONGO_CONFIG" "$MONGO_URI" <<'PY'
+import json
+import os
+import sys
+
+config_path, uri = sys.argv[1:]
+with open(config_path, 'w', encoding='utf-8') as handle:
+    handle.write('uri: ' + json.dumps(uri) + '\\n')
+os.chmod(config_path, 0o600)
+PY
+
+echo "Restoring MongoDB database \"$DATABASE_NAME\". The target database will be dropped and recreated from the backup."
+mongorestore --config "$MONGO_CONFIG" --archive="$TMP_DIR/restore/mongo.archive.gz" --gzip --drop --objcheck --stopOnError
 
 # --delete is intentional: the restored file volumes must match the same
 # point-in-time snapshot as the database records.
