@@ -25,7 +25,6 @@ test('single-school calendar events respect parent and teacher visibility while 
   const ParentAccount = require('../models/ParentAccount');
   const Teacher = require('../models/Teacher');
   const Calendar = require('../models/Calendar');
-  const Notification = require('../models/Notification');
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
 
   const server = app.listen(0);
@@ -137,6 +136,14 @@ test('single-school calendar events respect parent and teacher visibility while 
     assert.ok(!parentTitles.includes('Junior selected standards'));
     assert.ok(teacherTitles.includes('Nursery selected standards'));
     assert.ok(!teacherTitles.includes('Junior selected standards'));
+    const [parentInbox, teacherInbox] = await Promise.all([
+      api('/api/notifications', { role: 'parent' }),
+      api('/api/notifications', { role: 'teacher' }),
+    ]);
+    assert.ok(parentInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Nursery selected standards')));
+    assert.ok(!parentInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Junior selected standards')));
+    assert.ok(teacherInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Nursery selected standards')));
+    assert.ok(!teacherInbox.data.notifications.some((item) => item.category === 'calendar_event' && item.message.includes('Junior selected standards')));
   });
 
   await t.test('parents and teachers see only the events addressed to their audience', async () => {
