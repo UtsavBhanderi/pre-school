@@ -190,6 +190,27 @@ router.put('/:id', upload.fields([
       return res.status(400).json({ message: 'No supported student details were provided to update.' });
     }
 
+    const currentStudent = await Student.findById(req.params.id).select('standard batchYear').lean();
+    if (!currentStudent) {
+      await cleanupRequestUploads(req);
+      return res.status(404).json({ message: 'Student not found.' });
+    }
+
+    const classChangeRequested = (
+      updatedStudent.standard !== undefined &&
+      updatedStudent.standard !== String(currentStudent.standard || '').trim()
+    ) || (
+      updatedStudent.batchYear !== undefined &&
+      updatedStudent.batchYear !== String(currentStudent.batchYear || '').trim()
+    );
+    if (classChangeRequested) {
+      await cleanupRequestUploads(req);
+      return res.status(409).json({
+        code: 'STUDENT_LIFECYCLE_REQUIRED',
+        message: 'Class and academic-year changes must use the Student lifecycle panel so the promotion or transfer is recorded in the student history.',
+      });
+    }
+
     const student = await Student.findByIdAndUpdate(
       req.params.id,
       { $set: updatedStudent },
