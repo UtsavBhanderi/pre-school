@@ -4,8 +4,48 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Event = require('../models/Calendar');
 const { validateCalendarEvent } = require('../utils/calendarEventValidation');
+const { safelyNotifyAudience } = require('../utils/notifications');
 
 const router = express.Router();
+
+const notifyCalendarAudience = async (event, { kind = 'created', eventVersion = '' } = {}) => {
+  const audience = ['all', 'parents', 'teachers'].includes(event.audience) ? event.audience : 'all';
+  const roles = audience === 'all' ? ['parents', 'teachers'] : [audience];
+  const standards = Array.isArray(event.standards) && event.standards.length
+    ? [...new Set(event.standards.map((value) => String(value || '').trim()).filter(Boolean))]
+    : ['all'];
+  const start = event.start ? new Date(event.start) : null;
+  const eventDate = start && !Number.isNaN(start.getTime())
+    ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: process.env.SCHOOL_TIME_ZONE || 'Asia/Kolkata' }).format(start)
+    : 'the scheduled date';
+  const title = kind === 'cancelled'
+    ? 'School event cancelled'
+    : kind === 'updated'
+      ? 'School event updated'
+      : 'New school event';
+  const message = kind === 'cancelled'
+    ? (event.title || 'A school event') + ' has been cancelled.'
+    : (event.title || 'A school event') + (kind === 'updated' ? ' was updated. ' : ' is scheduled for ') + (kind === 'updated' ? 'New date: ' : '') + eventDate + '.';
+  const availableAt = kind === 'cancelled' ? new Date() : start && !Number.isNaN(start.getTime()) ? start : new Date();
+  const sourceId = String(event._id) + (eventVersion ? ':' + eventVersion : '');
+  for (const role of roles) {
+    for (const standard of standards) {
+      await safelyNotifyAudience({
+        audience: role,
+        standard,
+        category: 'calendar_event',
+        title,
+        message,
+        href: role === 'parents' ? '/parent-portal' : '/teacher-dashboard',
+        priority: kind === 'cancelled' ? 'important' : 'normal',
+        sourceType: 'calendar-event-' + kind,
+        sourceId,
+        availableAt,
+      });
+    }
+  }
+};
+
 
 router.get('/', async (_req, res) => {
   try {
@@ -23,6 +63,7 @@ router.post('/', async (req, res) => {
   if (!validation.valid) return res.status(400).json({ message: validation.message });
   try {
     const event = await Event.create(validation.value);
+    await notifyCalendarAudience(event, { kind: 'created' });
     return res.status(201).json({ ...event.toObject(), audience: event.audience || 'all' });
   } catch (error) {
     console.error('Unable to create calendar event:', error?.name || 'database_error');
@@ -51,6 +92,7 @@ router.put('/:id', async (req, res) => {
     if (!validation.valid) return res.status(400).json({ message: validation.message });
     Object.assign(event, validation.value);
     await event.save();
+    await notifyCalendarAudience(event, { kind: 'updated', eventVersion: Date.now() });
     return res.json(event);
   } catch (error) {
     console.error('Unable to update calendar event:', error?.name || 'database_error');
@@ -61,8 +103,10 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Choose a valid calendar event.' });
   try {
-    const event = await Event.findByIdAndDelete(req.params.id);
+    const event = await Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: 'Calendar event not found.' });
+    await notifyCalendarAudience(event, { kind: 'cancelled' });
+    await Event.deleteOne({ _id: event._id });
     return res.json({ message: 'Calendar event deleted.' });
   } catch (error) {
     console.error('Unable to delete calendar event:', error?.name || 'database_error');
