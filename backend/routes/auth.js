@@ -41,7 +41,7 @@ router.post('/register', async (req, res) => {
     let requester;
     let decoded;
     try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
+      decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
       requester = await User.findById(decoded?.user?.id).select('-password');
     } catch {
       return res.status(401).json({ message: 'Token is invalid or has expired.' });
