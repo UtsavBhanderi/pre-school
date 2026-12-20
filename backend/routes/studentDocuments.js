@@ -10,7 +10,7 @@ const Student = require('../models/Student');
 const StudentDocument = require('../models/StudentDocument');
 const StudentDocumentAuditEvent = require('../models/StudentDocumentAuditEvent');
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
-const { getStudentDocumentStorageRoot } = require('../utils/uploadStorage');
+const { getStudentDocumentStorageRoot, sameStoragePath } = require('../utils/uploadStorage');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { privateDocumentUploadRateLimit } = require('../middleware/uploadRateLimits');
 const {
@@ -179,7 +179,7 @@ router.get('/:studentId/:documentId/download', async (req, res) => {
       fs.promises.realpath(privateDocumentRoot),
       fs.promises.realpath(absolutePath),
     ]);
-    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || realRoot !== privateDocumentRoot || !realFile.startsWith(realRoot + path.sep)) {
+    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || !sameStoragePath(realRoot, privateDocumentRoot) || !realFile.startsWith(realRoot + path.sep)) {
       return res.status(400).json({ message: 'Invalid private document path.' });
     }
 
