@@ -58,7 +58,7 @@ test('report templates preserve saved student marks and historical grading scale
     const response = await fetch(new URL(pathname, 'http://127.0.0.1:' + server.address().port), {
       method,
       headers: {
-        'x-auth-token': adminToken,
+        'x-auth-token': token,
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
