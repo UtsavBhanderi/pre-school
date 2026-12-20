@@ -11,6 +11,7 @@ const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 
 const router = express.Router();
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { resourceUploadRateLimit } = require('../middleware/uploadRateLimits');
 const uploadRoot = getUploadDirectory('pdf');
 
 const storage = multer.diskStorage({
@@ -50,7 +51,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', upload.single('file'), verifyUploadContent('pdf'), async (req, res) => {
+router.post('/', resourceUploadRateLimit, upload.single('file'), verifyUploadContent('pdf'), async (req, res) => {
   const title = cleanText(req.body?.title, 150);
   const standard = cleanText(req.body?.standard, 60);
   const subject = cleanText(req.body?.subject, 80);
@@ -73,7 +74,7 @@ router.post('/', upload.single('file'), verifyUploadContent('pdf'), async (req, 
   }
 });
 
-router.put('/:id', upload.single('file'), verifyUploadContent('pdf'), async (req, res) => {
+router.put('/:id', resourceUploadRateLimit, upload.single('file'), verifyUploadContent('pdf'), async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     await removeUploadedFile(req.file?.path);
     return res.status(400).json({ message: 'Invalid PDF resource ID.' });
