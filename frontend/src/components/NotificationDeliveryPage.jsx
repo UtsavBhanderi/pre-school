@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { MdRefresh, MdEmail, MdCheckCircle, MdErrorOutline, MdSchedule, MdReplay } from "react-icons/md";
+import { MdRefresh, MdEmail, MdCheckCircle, MdErrorOutline, MdSchedule, MdReplay, MdSend } from "react-icons/md";
 import { createAuthenticatedApi } from "../api.js";
 import "../operations.css";
 
@@ -34,6 +34,9 @@ export default function NotificationDeliveryPage() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [smtpConfigured, setSmtpConfigured] = useState(false);
+  const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,6 +45,8 @@ export default function NotificationDeliveryPage() {
       const response = await api.get("/api/notifications/deliveries", { params: { limit: 75 } });
       setSummary(response.data?.summary || { pending: 0, processing: 0, sent: 0, failed: 0, skipped: 0 });
       setDeliveries(Array.isArray(response.data?.deliveries) ? response.data.deliveries : []);
+      setSmtpConfigured(Boolean(response.data?.smtpConfigured));
+      setEmailNotificationsEnabled(Boolean(response.data?.emailNotificationsEnabled));
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Email delivery history could not be loaded.");
     } finally {
@@ -66,6 +71,20 @@ export default function NotificationDeliveryPage() {
     }
   };
 
+  const sendTestEmail = async () => {
+    setTestingEmail(true);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await api.post("/api/notifications/test-email");
+      setSuccess(response.data?.message || "The SMTP provider accepted the test email.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "The test email could not be sent.");
+    } finally {
+      setTestingEmail(false);
+    }
+  };
+
   const cards = [
     { key: "pending", label: "Queued", Icon: MdSchedule },
     { key: "processing", label: "Sending", Icon: MdEmail },
@@ -87,6 +106,22 @@ export default function NotificationDeliveryPage() {
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {success && <div className="alert alert-success" role="status">{success}</div>}
+
+      <section className="card border-0 shadow-sm mb-4">
+        <div className="card-body p-3 p-lg-4 d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+          <div>
+            <h3 className="h6 mb-2">Email service readiness</h3>
+            <div className="d-flex flex-wrap gap-2 mb-2">
+              <span className={"badge " + (smtpConfigured ? "text-bg-success" : "text-bg-secondary")}>SMTP {smtpConfigured ? "configured" : "not configured"}</span>
+              <span className={"badge " + (emailNotificationsEnabled ? "text-bg-success" : "text-bg-secondary")}>Automatic emails {emailNotificationsEnabled ? "enabled" : "disabled"}</span>
+            </div>
+            <p className="text-secondary small mb-0">You can test SMTP before enabling automatic notifications. Once verified, enable notification email delivery with the backend setting.</p>
+          </div>
+          <button type="button" className="btn btn-outline-primary flex-shrink-0" onClick={sendTestEmail} disabled={!smtpConfigured || testingEmail}>
+            <MdSend aria-hidden="true" /> {testingEmail ? "Sending test…" : "Send test email to me"}
+          </button>
+        </div>
+      </section>
 
       <div className="row g-3 mb-4">
         {cards.map(({ key, label, Icon }) => (
