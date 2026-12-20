@@ -14,6 +14,7 @@ import WorkReport from "./TeacherDashboard";
 import TeacherHelp from "../../components/TeacherHelp.jsx";
 import AnnouncementsPage from "../../components/AnnouncementsPage.jsx";
 import SchoolCommunication from "../../components/SchoolCommunication.jsx";
+import NotificationsBell from "../../components/NotificationsBell.jsx";
 import TeacherCalendar from "../../components/TeacherCalendar.jsx";
 import TeacherReportCards from "../../components/TeacherReportCards.jsx";
 import "../../teacher-workspace.css";
