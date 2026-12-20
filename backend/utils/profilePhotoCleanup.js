@@ -24,7 +24,11 @@ async function removeUnreferencedProfilePhotos({
     if (typeof oldValue !== 'string' || !oldValue.trim()) continue;
     if (fields.some((candidateField) => newRecord?.[candidateField] === oldValue)) continue;
     const reference = parsePrivateMediaReference(oldValue);
-    if (reference?.type === type) candidates.add(reference.filename);
+    if (!reference || reference.type !== type) continue;
+    const canonicalReference = 'uploads/' + type + '/' + reference.filename;
+    if (oldValue === canonicalReference || oldValue === '/' + canonicalReference) {
+      candidates.add(reference.filename);
+    }
   }
 
   let removed = 0;
