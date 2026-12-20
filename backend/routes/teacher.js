@@ -45,6 +45,7 @@ const { TEACHER_PROFILE_FIELDS, pickProfileFields } = require('../utils/legacyPr
 const { escapeRegExp } = require('../utils/legacyTeacherClass');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { profileUploadRateLimit } = require('../middleware/uploadRateLimits');
 const uploadRoot = getUploadDirectory('teachers');
 
 async function cleanupRequestUploads(req) {
@@ -85,7 +86,7 @@ router.get('/', async (req, res) => {
 });
 
 // Create a new teacher
-router.post('/', upload.fields([{ name: 'selfPhoto', maxCount: 1 }, { name: 'motherPhoto', maxCount: 1 }, { name: 'fatherPhoto', maxCount: 1 }]), verifyUploadContent('teachers'), async (req, res) => {
+router.post('/', profileUploadRateLimit, upload.fields([{ name: 'selfPhoto', maxCount: 1 }, { name: 'motherPhoto', maxCount: 1 }, { name: 'fatherPhoto', maxCount: 1 }]), verifyUploadContent('teachers'), async (req, res) => {
     try {
         const batchYear = new Date().getFullYear() + '-' + (new Date().getFullYear() + 1);
 
@@ -123,7 +124,7 @@ router.post('/', upload.fields([{ name: 'selfPhoto', maxCount: 1 }, { name: 'mot
 });
 
 // Update a teacher
-router.put('/:id', upload.fields([
+router.put('/:id', profileUploadRateLimit, upload.fields([
     { name: 'selfPhoto', maxCount: 1 },
     { name: 'motherPhoto', maxCount: 1 },
     { name: 'fatherPhoto', maxCount: 1 },
