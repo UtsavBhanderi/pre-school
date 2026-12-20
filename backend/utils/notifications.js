@@ -7,7 +7,7 @@ const Teacher = require('../models/Teacher');
 const Notification = require('../models/Notification');
 const NotificationDelivery = require('../models/NotificationDelivery');
 const NotificationPreference = require('../models/NotificationPreference');
-const { isNotificationEmailEnabled, getSmtpConfiguration, buildNotificationEmail } = require('./notificationEmail');
+const { isNotificationEmailEnabled, isValidEmailAddress, getSmtpConfiguration, buildNotificationEmail } = require('./notificationEmail');
 
 function safeInternalHref(value) {
   const href = typeof value === 'string' ? value.trim() : '';
@@ -161,7 +161,7 @@ async function createNotificationsForUsers({
         const user = userById.get(String(created.userId));
         const preference = preferenceByUser.get(String(created.userId));
         const email = String(user?.email || '').trim().toLowerCase();
-        const emailValid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+        const emailValid = isValidEmailAddress(email);
         const emailCopy = buildNotificationEmail(notification);
         let status = 'pending';
         let reason = '';
