@@ -21,6 +21,7 @@ const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { STUDENT_PROFILE_FIELDS, pickProfileFields } = require('../utils/legacyProfileFields');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { profileUploadRateLimit } = require('../middleware/uploadRateLimits');
 const uploadRoot = getUploadDirectory('students');
 
 async function cleanupRequestUploads(req) {
@@ -123,7 +124,7 @@ router.get('/', async (req, res) => {
 });
 
 // Create a new student
-router.post('/', upload.fields([
+router.post('/', profileUploadRateLimit, upload.fields([
   { name: 'studentPhoto', maxCount: 1 },
   { name: 'motherPhoto', maxCount: 1 },
   { name: 'fatherPhoto', maxCount: 1 },
@@ -167,7 +168,7 @@ router.post('/', upload.fields([
 });
 
 // Update a student
-router.put('/:id', upload.fields([
+router.put('/:id', profileUploadRateLimit, upload.fields([
   { name: 'studentPhoto', maxCount: 1 },
   { name: 'motherPhoto', maxCount: 1 },
   { name: 'fatherPhoto', maxCount: 1 },
