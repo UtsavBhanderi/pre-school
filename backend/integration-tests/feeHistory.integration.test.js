@@ -22,6 +22,8 @@ test('fee history is append-only and legacy paid balances remain intact', {
   const { app } = require('../server');
   const User = require('../models/User');
   const Fees = require('../models/Fee');
+  const Student = require('../models/Student');
+  const ParentAccount = require('../models/ParentAccount');
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
 
   const server = app.listen(0);
@@ -37,13 +39,20 @@ test('fee history is append-only and legacy paid balances remain intact', {
     password: 'FeeAdminPassword123',
     role: 'admin',
   });
-  const token = jwt.sign(
+  const adminToken = jwt.sign(
     { user: { id: String(admin._id), role: 'admin', authVersion: 0 } },
     process.env.JWT_SECRET,
     { expiresIn: '1h' },
   );
 
-  async function api(pathname, { method = 'GET', body } = {}) {
+  const parent = await User.create({ username: 'Fee Parent ' + tag, email: 'fee-parent-' + tag + '@example.test', password: 'FeeParentPassword123', role: 'parent' });
+  const parentToken = jwt.sign(
+    { user: { id: String(parent._id), role: 'parent', authVersion: 0 } },
+    process.env.JWT_SECRET,
+    { expiresIn: '1h' },
+  );
+
+  async function api(pathname, { method = 'GET', body, token = adminToken } = {}) {
     const response = await fetch(new URL(pathname, 'http://127.0.0.1:' + server.address().port), {
       method,
       headers: {
@@ -66,11 +75,27 @@ test('fee history is append-only and legacy paid balances remain intact', {
     await mongoose.disconnect();
   });
 
+  const linkedStudent = await Student.create({
+    firstName: 'Fee',
+    lastName: 'Family ' + tag,
+    standard: 'Nursery',
+    batchYear: '2026-2027',
+    stuNo: 'FEE-' + tag,
+    parentEmail: parent.email,
+  });
+  await ParentAccount.create({
+    userId: parent._id,
+    studentIds: [linkedStudent._id],
+    registeredPhone: '9876543210',
+  });
+  // Replace the student-creation fee initializer with the explicit legacy
+  // balance fixture used throughout this append-only history test.
+  await Fees.deleteMany({ stuNo: linkedStudent.stuNo });
   const paid = await Fees.create({
     studentName: 'Legacy Family ' + tag,
     standard: 'Nursery',
     batchYear: '2026-2027',
-    stuNo: 'FEE-' + tag,
+    stuNo: linkedStudent.stuNo,
     totalStandardFees: 1000,
     totalFeesPaid: 100,
     totalFeesRemaining: 900,
@@ -116,6 +141,8 @@ test('fee history is append-only and legacy paid balances remain intact', {
     assert.equal(response.data.totalFeesPaid, 150);
     assert.equal(response.data.paymentDetails.length, 1);
     assert.match(response.data.paymentDetails[0].receiptNumber, /^RCPT-\d{4}-\d{6}$/);
+    const parentInbox = await api('/api/notifications', { token: parentToken });
+    assert.ok(parentInbox.data.notifications.some((item) => item.category === 'fee_payment' && item.sourceType === 'fee-payment' && item.message.includes('₹50')));
   });
 
   await t.test('ordinary profile edits preserve saved receipt identifiers', async () => {
