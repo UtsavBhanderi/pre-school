@@ -26,6 +26,8 @@ test('school administrators manually create teacher logins that can sign in with
   const Teacher = require('../models/Teacher');
   const Student = require('../models/Student');
   const Attendance = require('../models/Attendance');
+  const Notification = require('../models/Notification');
+  const NotificationDelivery = require('../models/NotificationDelivery');
   const { getTodayInTimeZone } = require('../utils/zonedDate');
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
 
@@ -98,6 +100,74 @@ test('school administrators manually create teacher logins that can sign in with
     ]);
     await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();
+  });
+
+  await t.test('administrators can manually retry a failed email only three times', async () => {
+    const smtpKeys = ['NOTIFICATION_EMAIL_ENABLED', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'EMAIL_USER', 'EMAIL_PASS', 'EMAIL_FROM'];
+    const previousSmtpValues = Object.fromEntries(smtpKeys.map((key) => [key, process.env[key]]));
+    process.env.NOTIFICATION_EMAIL_ENABLED = 'true';
+    process.env.SMTP_HOST = 'smtp.example.test';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_SECURE = 'false';
+    process.env.EMAIL_USER = 'school@example.test';
+    process.env.EMAIL_PASS = 'integration-test-password';
+    process.env.EMAIL_FROM = 'Blooming Buds <school@example.test>';
+
+    try {
+      const notification = await Notification.create({
+        userId: admin._id,
+        category: 'system',
+        title: 'Retry test notification',
+        message: 'Testing the manual email retry limit.',
+        dedupeKey: 'retry-policy-' + tag,
+      });
+      const delivery = await NotificationDelivery.create({
+        notificationId: notification._id,
+        userId: admin._id,
+        channel: 'email',
+        recipient: admin.email,
+        subject: 'Retry test notification',
+        text: 'Testing the manual email retry limit.',
+        status: 'failed',
+        attempts: 5,
+        maxAttempts: 5,
+        retries: 5,
+        dedupeKey: 'retry-policy-delivery-' + tag,
+        lastError: 'The SMTP provider was temporarily unavailable.',
+      });
+
+      for (let manualRetry = 1; manualRetry <= 3; manualRetry += 1) {
+        await NotificationDelivery.updateOne(
+          { _id: delivery._id },
+          { $set: { status: 'failed', lastError: 'The SMTP provider was temporarily unavailable.' } },
+        );
+        const response = await api('/api/notifications/deliveries/' + delivery._id + '/retry', {
+          token: adminToken,
+          method: 'PATCH',
+          body: {},
+        });
+        assert.equal(response.status, 200);
+        const saved = await NotificationDelivery.findById(delivery._id).lean();
+        assert.equal(saved.status, 'pending');
+        assert.equal(saved.manualRetries, manualRetry);
+      }
+
+      await NotificationDelivery.updateOne({ _id: delivery._id }, { $set: { status: 'failed' } });
+      const exhausted = await api('/api/notifications/deliveries/' + delivery._id + '/retry', {
+        token: adminToken,
+        method: 'PATCH',
+        body: {},
+      });
+      assert.equal(exhausted.status, 404);
+      const saved = await NotificationDelivery.findById(delivery._id).lean();
+      assert.equal(saved.status, 'failed');
+      assert.equal(saved.manualRetries, 3);
+    } finally {
+      for (const key of smtpKeys) {
+        if (previousSmtpValues[key] === undefined) delete process.env[key];
+        else process.env[key] = previousSmtpValues[key];
+      }
+    }
   });
 
   await t.test('public liveness and database readiness endpoints report distinct states', async () => {
