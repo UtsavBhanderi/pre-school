@@ -271,3 +271,114 @@
     border-radius: 12px;
   }
 }
+
+.notification-settings {
+  display: grid;
+  gap: 0;
+  padding: 4px 14px 14px;
+}
+.notification-settings section {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid #edf1f6;
+}
+.notification-setting-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #f0f4fb;
+  color: #4564ae;
+  font-size: 1.1rem;
+}
+.notification-setting-copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.notification-setting-copy strong {
+  color: #2c3e57;
+  font-size: .82rem;
+}
+.notification-setting-copy span {
+  color: #78869a;
+  font-size: .72rem;
+  line-height: 1.4;
+}
+.notification-switch {
+  position: relative;
+  display: inline-flex;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+}
+.notification-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.notification-switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 99px;
+  background: #c8d1de;
+  transition: background .18s ease;
+  cursor: pointer;
+}
+.notification-switch span::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  box-shadow: 0 1px 3px rgba(21, 37, 61, .2);
+  transition: transform .18s ease;
+}
+.notification-switch input:checked + span {
+  background: #3d62c2;
+}
+.notification-switch input:checked + span::after {
+  transform: translateX(16px);
+}
+.notification-switch input:focus-visible + span {
+  outline: 3px solid rgba(59, 99, 210, .25);
+  outline-offset: 2px;
+}
+.notification-switch input:disabled + span {
+  cursor: wait;
+  opacity: .6;
+}
+.notification-settings-note {
+  margin: 12px 0;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: #f4f6fa;
+  color: #718096;
+  font-size: .73rem;
+  line-height: 1.4;
+}
+.notification-settings-back {
+  justify-self: start;
+  margin-top: 10px;
+  padding: 7px 11px;
+  border: 1px solid #dce4f0;
+  border-radius: 9px;
+  background: #fff;
+  color: #405675;
+  font-size: .76rem;
+  font-weight: 650;
+}
+.notification-settings-back:hover {
+  background: #f4f7fc;
+}
