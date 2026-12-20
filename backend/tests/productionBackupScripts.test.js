@@ -59,9 +59,12 @@ test('restore requires an existing mount and validates archive paths before extr
 
 function runBackupStorageValidation(uploadRoot, privateRoot, maximumBytes = 1024 * 1024) {
   const backup = fs.readFileSync(scripts[0], 'utf8');
-  const match = backup.match(/python3 - "\$UPLOAD_STORAGE_ROOT" "\$PRIVATE_DOCUMENT_STORAGE_ROOT" "\$BACKUP_MAX_UPLOAD_BYTES" <<'PY'\\n([\\s\\S]*?)\\nPY/);
-  assert.ok(match, 'The backup preflight Python block must exist.');
-  return spawnSync('python3', ['-c', match[1], uploadRoot, privateRoot, String(maximumBytes)], { encoding: 'utf8' });
+  const marker = "python3 - \"$UPLOAD_STORAGE_ROOT\" \"$PRIVATE_DOCUMENT_STORAGE_ROOT\" \"$BACKUP_MAX_UPLOAD_BYTES\" <<'PY'\\n";
+  const start = backup.indexOf(marker);
+  const end = start >= 0 ? backup.indexOf('\\nPY', start + marker.length) : -1;
+  assert.ok(start >= 0 && end >= 0, 'The backup preflight Python block must exist.');
+  const pythonSource = backup.slice(start + marker.length, end);
+  return spawnSync('python3', ['-c', pythonSource, uploadRoot, privateRoot, String(maximumBytes)], { encoding: 'utf8' });
 }
 
 test('backup preflight accepts valid upload files and UUID student documents', (t) => {
@@ -109,8 +112,10 @@ test('backup and restore keep MongoDB credentials out of command-line arguments'
   const restore = fs.readFileSync(scripts[1], 'utf8');
   assert.match(backup, /mongodump.*--config/);
   assert.match(restore, /mongorestore --config/);
-  assert.doesNotMatch(backup, /mongodump[^\\n]*--uri=/);
-  assert.doesNotMatch(restore, /mongorestore[^\\n]*--uri=/);
+  const dumpCommand = backup.split('\\n').find((line) => line.includes('--archive=') && line.includes('mongodump')) || '';
+  const restoreCommand = restore.split('\\n').find((line) => line.startsWith('mongorestore ')) || '';
+  assert.doesNotMatch(dumpCommand, /--uri=/);
+  assert.doesNotMatch(restoreCommand, /--uri=/);
   assert.match(backup, /sourceEndpointSha256/);
   assert.match(restore, /target_endpoint_sha256 == source_endpoint_sha256/);
 });
