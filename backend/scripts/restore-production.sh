@@ -48,5 +48,7 @@ mongorestore --uri="$MONGO_URI" --archive="$TMP_DIR/restore/mongo.archive.gz" --
 rsync -a --delete "$TMP_DIR/restore/uploads/" "$UPLOAD_STORAGE_ROOT/"
 rsync -a --delete "$TMP_DIR/restore/private-documents/" "$PRIVATE_DOCUMENT_STORAGE_ROOT/"
 chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+find "$UPLOAD_STORAGE_ROOT" -type f -exec chmod 600 {} +
+find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type f -exec chmod 600 {} +
 
 echo "Restore completed. Verify /api/ready and test student photos, private documents, PDFs and videos before reopening the school portal."
