@@ -6,6 +6,7 @@ const STANDARDS = [
   "ENG Play Group", "ENG NR.", "ENG JR.", "ENG SR.",
   "GUJ Play Group", "GUJ NR.", "GUJ JR.", "GUJ SR.",
 ];
+const MAX_SUBJECTS = 10;
 
 export default function SubjectManagement() {
   const [configs, setConfigs] = useState([]);
@@ -61,6 +62,10 @@ export default function SubjectManagement() {
   const handleSave = async (event) => {
     event.preventDefault();
     if (!selectedStandard || !parsedSubjects.length || saving) return;
+    if (parsedSubjects.length > MAX_SUBJECTS) {
+      setPageError("Each class can have a maximum of 10 subjects so every result fits on one A4 report card page.");
+      return;
+    }
 
     const duplicateNames = parsedSubjects.filter((subject, index) =>
       parsedSubjects.findIndex((item) => item.toLocaleLowerCase() === subject.toLocaleLowerCase()) !== index
@@ -183,7 +188,8 @@ export default function SubjectManagement() {
                 maxLength={2600}
                 required
               />
-              <div className="form-text">{parsedSubjects.length} subject{parsedSubjects.length === 1 ? "" : "s"} entered · use a separate line for each subject.</div>
+              <div className="form-text">{parsedSubjects.length} / {MAX_SUBJECTS} subjects entered · use a separate line for each subject.</div>
+              {parsedSubjects.length > MAX_SUBJECTS && <div className="small text-danger mt-1" role="alert">A maximum of 10 subjects is supported on each report card. Remove {parsedSubjects.length - MAX_SUBJECTS} subject{parsedSubjects.length - MAX_SUBJECTS === 1 ? "" : "s"} before saving.</div>}
             </div>
           </div>
 
@@ -200,7 +206,7 @@ export default function SubjectManagement() {
 
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
             <div className="d-flex gap-2">
-              <button type="submit" className="btn btn-primary" disabled={!selectedStandard || !parsedSubjects.length || saving || loading || Boolean(selectedConfig?.hasSavedMarks)}>
+              <button type="submit" className="btn btn-primary" disabled={!selectedStandard || !parsedSubjects.length || parsedSubjects.length > MAX_SUBJECTS || saving || loading || Boolean(selectedConfig?.hasSavedMarks)}>
                 {saving ? "Saving…" : selectedConfig ? "Save subject changes" : "Save class subjects"}
               </button>
               <button type="button" className="btn btn-outline-secondary" onClick={handleClear} disabled={saving || deleting}>
