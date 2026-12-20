@@ -5,6 +5,7 @@ const DailyWorkReport = require('../models/DailyWorkReport');
 const { getLegacyTeacherScope } = require('../utils/legacyTeacherClass');
 const { validateDailyWorkReport } = require('../utils/dailyWorkReportValidation');
 const { getTodayInTimeZone } = require('../utils/zonedDate');
+const { safelyNotifyAudience } = require('../utils/notifications');
 
 // POST /api/dailyWorkReport - Create a new daily work report
 router.post('/', async (req, res) => {
@@ -23,6 +24,16 @@ router.post('/', async (req, res) => {
       userName: req.user.username || '',
       ...validation.value,
       date: reportDate,
+    });
+    await safelyNotifyAudience({
+      audience: 'admins',
+      category: 'daily_work_report',
+      title: 'Teacher daily work report submitted',
+      message: (req.user.username || 'A teacher') + ' submitted a work report for ' + validation.value.standard + ' · ' + validation.value.subject + ' (' + reportDate + ').',
+      href: '/dashboard/teacher-work-reports',
+      priority: 'normal',
+      sourceType: 'daily-work-report',
+      sourceId: String(report._id),
     });
     return res.status(201).json({ message: 'Daily work report submitted successfully.', report });
   } catch (error) {
