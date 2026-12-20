@@ -20,9 +20,10 @@ const { canAccessBranch } = require('../utils/tenantAuthorization');
 const { activeMemberOfBranch, canReadMedia } = require('../utils/tenantMediaPolicy');
 const { verifyTenantMediaToken } = require('../utils/tenantPrivateMedia');
 const { verifyPrivateMediaToken, localMediaReferenceValues } = require('../utils/privateMedia');
+const { getUploadStorageRoot } = require('../utils/uploadStorage');
 
 const router = express.Router();
-const uploadRoot = path.resolve(__dirname, '../uploads');
+const uploadRoot = getUploadStorageRoot();
 const MODEL_BY_TYPE = {
   students: { Model: Student, fields: ['studentPhoto', 'motherPhoto', 'fatherPhoto'] },
   teachers: { Model: Teacher, fields: ['selfPhoto', 'motherPhoto', 'fatherPhoto'] },
@@ -222,7 +223,13 @@ router.get('/file', async (req, res) => {
     const stat = await fs.promises.stat(realFile);
     if (!stat.isFile()) return res.status(404).json({ message: 'File not found.' });
 
-    res.setHeader('Content-Disposition', 'inline; filename="' + claims.filename.replace(/["\\\r\n]/g, '') + '"');
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0',
+      Pragma: 'no-cache',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'inline; filename="' + claims.filename.replace(/["\\\r\n]/g, '') + '"',
+    });
     return res.sendFile(realFile, (error) => {
       if (error && !res.headersSent) {
         console.error('Private media delivery failed:', error.code || error.name || 'send_file_error');
