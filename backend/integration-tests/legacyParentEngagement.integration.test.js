@@ -686,10 +686,17 @@ test('single-school parent engagement supports homework, private messages and po
     assert.ok(deliveryAdminView.data.summary.skipped > 0);
     const parentDeliveryDenied = await api('/api/notifications/deliveries', { token: parentToken });
     assert.equal(parentDeliveryDenied.status, 403);
+    const smtpEnvKeys = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'EMAIL_USER', 'EMAIL_PASS', 'EMAIL_FROM'];
+    const previousSmtpEnv = Object.fromEntries(smtpEnvKeys.map((key) => [key, process.env[key]]));
+    smtpEnvKeys.forEach((key) => { process.env[key] = ''; });
     const adminSmtpTest = await api('/api/notifications/test-email', { token: adminToken, method: 'POST' });
     assert.equal(adminSmtpTest.status, 409);
     const parentSmtpTest = await api('/api/notifications/test-email', { token: parentToken, method: 'POST' });
     assert.equal(parentSmtpTest.status, 403);
+    smtpEnvKeys.forEach((key) => {
+      if (previousSmtpEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousSmtpEnv[key];
+    });
     const homeworkAlert = parentInbox.data.notifications.find((item) => item.sourceId === homeworkId && item.category === 'homework');
     assert.ok(homeworkAlert);
     const crossAccountRead = await api('/api/notifications/' + adminInbox.data.notifications[0].id + '/read', { token: parentToken, method: 'PATCH' });
@@ -702,6 +709,14 @@ test('single-school parent engagement supports homework, private messages and po
     assert.equal(afterReadAll.data.unreadCount, 0);
     const archive = await api('/api/notifications/' + homeworkAlert.id + '/archive', { token: parentToken, method: 'PATCH' });
     assert.equal(archive.status, 200);
+    const paged = await api('/api/notifications?limit=1&page=2', { token: parentToken });
+    assert.equal(paged.status, 200);
+    assert.equal(paged.data.page, 2);
+    assert.ok(paged.data.notifications.length <= 1);
+    const homeworkCategory = await api('/api/notifications?category=homework', { token: parentToken });
+    assert.ok(homeworkCategory.data.notifications.every((item) => item.category === 'homework'));
+    const archived = await api('/api/notifications?archived=true', { token: parentToken });
+    assert.ok(archived.data.notifications.some((item) => item.id === homeworkAlert.id));
   });
 
   await t.test('email delivery rechecks opt-outs immediately before sending and records success', async () => {
