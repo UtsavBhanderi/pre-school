@@ -36,6 +36,25 @@ test('migration and restore scripts restrict permissions on existing files', () 
   }
 });
 
+test('backup requires a consistent point-in-time acknowledgement and rejects symlinked data', () => {
+  const backup = fs.readFileSync(scripts[0], 'utf8');
+  assert.match(backup, /BACKUP_QUIESCED/);
+  assert.match(backup, /BACKUP_QUIESCED.*YES/);
+  assert.match(backup, /find "\$UPLOAD_STORAGE_ROOT" "\$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l/);
+  assert.match(backup, /tmp\.\$\$\.\$RANDOM/);
+});
+
+test('restore requires an existing mount and validates archive paths before extraction', () => {
+  const restore = fs.readFileSync(scripts[1], 'utf8');
+  assert.match(restore, /BACKUP_FILE\.sha256/);
+  assert.match(restore, /Both target persistent volume roots must already exist/);
+  assert.match(restore, /find "\$UPLOAD_STORAGE_ROOT" "\$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l/);
+  assert.match(restore, /ARCHIVE_MEMBERS/);
+  assert.match(restore, /unsafe path/);
+  assert.match(restore, /archive contains a link or special file/);
+  assert.match(restore, /--no-same-owner --no-same-permissions/);
+});
+
 test('encrypted backups include MongoDB and both file-storage volumes', () => {
   const backup = fs.readFileSync(scripts[0], 'utf8');
   assert.match(backup, /mongodump/);
