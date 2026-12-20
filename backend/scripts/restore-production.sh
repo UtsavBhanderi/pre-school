@@ -110,7 +110,7 @@ import sys
 
 config_path, uri = sys.argv[1:]
 with open(config_path, 'w', encoding='utf-8') as handle:
-    handle.write('uri: ' + json.dumps(uri) + '\\n')
+    handle.write('uri: ' + json.dumps(uri) + '\n')
 os.chmod(config_path, 0o600)
 PY
 
