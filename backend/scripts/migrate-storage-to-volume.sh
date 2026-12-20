@@ -46,12 +46,10 @@ esac
 # Canonicalize existing sources once and reject symlinks. The source tree is
 # expected to be the original app folders, not a link to unrelated data.
 if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
-  [[ ! -L "$SOURCE_UPLOAD_ROOT" ]] || { echo "Legacy uploads source must not be a symlink." >&2; exit 1; }
-  SOURCE_UPLOAD_ROOT="$(realpath "$SOURCE_UPLOAD_ROOT")"
+  SOURCE_UPLOAD_ROOT="$(canonical_existing_directory "$SOURCE_UPLOAD_ROOT" "LEGACY_UPLOAD_STORAGE_ROOT")"
 fi
 if [[ -d "$SOURCE_PRIVATE_ROOT" ]]; then
-  [[ ! -L "$SOURCE_PRIVATE_ROOT" ]] || { echo "Legacy private-document source must not be a symlink." >&2; exit 1; }
-  SOURCE_PRIVATE_ROOT="$(realpath "$SOURCE_PRIVATE_ROOT")"
+  SOURCE_PRIVATE_ROOT="$(canonical_existing_directory "$SOURCE_PRIVATE_ROOT" "LEGACY_PRIVATE_DOCUMENT_STORAGE_ROOT")"
 fi
 
 # The two legacy source trees must not overlap, or private documents could be
