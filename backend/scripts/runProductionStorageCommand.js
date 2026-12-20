@@ -10,11 +10,12 @@ dotenv.config({ path: path.join(backendRoot, '.env') });
 const commands = {
   backup: 'backup-production.sh',
   restore: 'restore-production.sh',
+  migrate: 'migrate-storage-to-volume.sh',
 };
 
 const action = String(process.argv[2] || '').trim().toLowerCase();
 if (!Object.prototype.hasOwnProperty.call(commands, action)) {
-  console.error('Choose either "backup" or "restore".');
+  console.error('Choose "backup", "restore" or "migrate".');
   process.exitCode = 2;
 } else {
   const scriptPath = path.join(__dirname, commands[action]);
