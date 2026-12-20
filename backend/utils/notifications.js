@@ -19,13 +19,13 @@ function buildDedupeKey(category, sourceType, sourceId, suffix = '') {
 
 async function resolveNotificationRecipients({ audience = 'all', standard = 'all' } = {}) {
   const normalizedAudience = String(audience || 'all').toLowerCase();
-  if (!['all', 'parents', 'teachers', 'admins'].includes(normalizedAudience)) {
+  if (!['all', 'both', 'parents', 'teachers', 'admins'].includes(normalizedAudience)) {
     throw new TypeError('Unsupported notification audience.');
   }
 
   const targetStandard = String(standard || 'all').trim();
-  const includeParents = ['all', 'parents'].includes(normalizedAudience);
-  const includeTeachers = ['all', 'teachers'].includes(normalizedAudience);
+  const includeParents = ['all', 'both', 'parents'].includes(normalizedAudience);
+  const includeTeachers = ['all', 'both', 'teachers'].includes(normalizedAudience);
   const includeAdmins = normalizedAudience === 'admins';
   const recipientIds = new Set();
 
@@ -66,11 +66,15 @@ async function resolveNotificationRecipients({ audience = 'all', standard = 'all
       const teacherIds = teachers.map((user) => user._id);
       const linkedProfiles = await Teacher.find({
         userId: { $in: teacherIds },
-        standard: targetStandard,
-      }).select('userId').lean();
-      linkedProfiles.forEach((profile) => recipientIds.add(String(profile.userId)));
-
+      }).select('userId standard').lean();
       const linkedUserIds = new Set(linkedProfiles.map((profile) => String(profile.userId)));
+      linkedProfiles
+        .filter((profile) => String(profile.standard || '').trim() === targetStandard)
+        .forEach((profile) => recipientIds.add(String(profile.userId)));
+
+      // Only unlinked legacy profiles may use the email fallback. A login that
+      // is already linked to another teacher record must never inherit a
+      // second profile's classroom by matching the same email address.
       const remainingTeachers = teachers.filter((user) => !linkedUserIds.has(String(user._id)));
       const remainingEmails = new Set(remainingTeachers.map((user) => String(user.email || '').trim().toLowerCase()));
       if (remainingEmails.size) {
