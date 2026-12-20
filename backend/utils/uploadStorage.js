@@ -53,14 +53,19 @@ function ensureDirectory(directory, mode) {
   }
 }
 
+function isSameOrNestedPath(parent, candidate) {
+  const relative = path.relative(path.resolve(parent), path.resolve(candidate));
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+}
+
 function ensureUploadDirectoriesSync(env = process.env) {
   const root = getUploadStorageRoot(env);
+  const documentRoot = getStudentDocumentStorageRoot(env);
+  if (isSameOrNestedPath(root, documentRoot) || isSameOrNestedPath(documentRoot, root)) {
+    throw new Error('PRIVATE_DOCUMENT_STORAGE_ROOT and UPLOAD_STORAGE_ROOT must be separate, non-overlapping directories.');
+  }
   ensureDirectory(root, 0o750);
   for (const type of UPLOAD_DIRECTORIES) ensureDirectory(getUploadDirectory(type, env), 0o750);
-  const documentRoot = getStudentDocumentStorageRoot(env);
-  if (documentRoot === root || documentRoot.startsWith(root + path.sep)) {
-    throw new Error('PRIVATE_DOCUMENT_STORAGE_ROOT must be outside UPLOAD_STORAGE_ROOT.');
-  }
   ensureDirectory(documentRoot, 0o700);
   return { uploadRoot: root, privateDocumentRoot: documentRoot };
 }
