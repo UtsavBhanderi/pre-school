@@ -3,19 +3,20 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const PDF = require('../models/Pdf');
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 
 const router = express.Router();
-const uploadRoot = path.resolve(__dirname, '../uploads/pdf');
+const { getUploadDirectory } = require('../utils/uploadStorage');
+const uploadRoot = getUploadDirectory('pdf');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadRoot),
   filename: (req, file, cb) => {
-    const safeName = path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `${Date.now()}-${safeName}`);
+    cb(null, crypto.randomUUID() + path.extname(file.originalname || '').toLowerCase());
   },
 });
 
