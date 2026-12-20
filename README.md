@@ -149,7 +149,7 @@ The restore script requires explicit confirmation, drops the target database dur
 - Keep environment files, credentials, JWT secrets, mail passwords and real student data out of Git.
 - Use HTTPS in production and restrict database network access to the backend.
 - Keep private media links and their signing secret protected; do not expose the uploads directory as a public static folder.
-- Profile, gallery, PDF, video and private-document upload endpoints enforce file-type signature checks, size limits and per-account rate limits. These limits are per application process; production deployments with multiple API replicas must also enforce shared rate limits at the CDN, reverse proxy or API gateway.
+- Authentication, readiness-probe and file-upload rate limits are enforced in the backend process. Profile, gallery, PDF, video and private-document uploads also enforce file-type signature checks, size limits and per-account quotas. These built-in limits reset on process restart; production deployments with multiple API replicas should enforce shared limits at the CDN, reverse proxy or API gateway.
 - Back up both MongoDB data and uploaded files, and rehearse restores before relying on the system for school operations.
 - Parent access matches the mobile number against the school record, but does not prove current possession of that phone. This release does not send SMS OTP codes.
 - The runtime refuses mixed organization/branch data rather than attempting to combine it with the school-wide collections. Do not delete organization records to bypass this check; take a backup and arrange a reviewed data reconciliation first.
