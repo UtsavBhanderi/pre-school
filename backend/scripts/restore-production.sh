@@ -71,19 +71,42 @@ tar --no-same-owner --no-same-permissions -xzf "$TMP_DIR/backup.tar.gz" -C "$TMP
 [[ -s "$TMP_DIR/restore/mongo.archive.gz" && -s "$TMP_DIR/restore/manifest.json" ]] || { echo "Backup does not contain a MongoDB archive and manifest." >&2; exit 1; }
 [[ -d "$TMP_DIR/restore/uploads" && -d "$TMP_DIR/restore/private-documents" ]] || { echo "Backup does not contain both file-storage volumes." >&2; exit 1; }
 
-DATABASE_NAME="$(python3 - "$MONGO_URI" "$TMP_DIR/restore/manifest.json" <<'PY'
+MONGO_CONFIG="$TMP_DIR/mongorestore.yml"
+python3 - "$MONGO_CONFIG" <<'PY'
+import json
+import os
+import sys
+
+config_path = sys.argv[1]
+uri = os.environ.get('MONGO_URI', '')
+if not uri:
+    raise SystemExit('MONGO_URI is missing')
+with open(config_path, 'w', encoding='utf-8') as handle:
+    handle.write('uri: ' + json.dumps(uri) + '\n')
+os.chmod(config_path, 0o600)
+PY
+
+DATABASE_NAME="$(python3 - "$MONGO_CONFIG" "$TMP_DIR/restore/manifest.json" <<'PY'
+import hashlib
 import json
 import re
 import sys
 from urllib.parse import unquote, urlsplit
 
 try:
-    parsed = urlsplit(sys.argv[1])
+    line = open(sys.argv[1], encoding='utf-8').read().strip()
+    if not line.startswith('uri: '):
+        raise ValueError('MongoDB restore config file is invalid')
+    uri = json.loads(line[5:])
+    parsed = urlsplit(uri)
     if parsed.scheme not in ('mongodb', 'mongodb+srv'):
         raise ValueError('unsupported MongoDB URI scheme')
     target_name = unquote(parsed.path.lstrip('/').split('/', 1)[0])
     if not target_name or not re.fullmatch(r'[A-Za-z0-9_-]{1,63}', target_name):
         raise ValueError('MONGO_URI must name one database')
+    authority = parsed.netloc.rsplit('@', 1)[-1].lower()
+    endpoint = ','.join(sorted(authority.split(',')))
+    target_endpoint_sha256 = hashlib.sha256(endpoint.encode('utf-8')).hexdigest()
     with open(sys.argv[2], encoding='utf-8') as handle:
         manifest = json.load(handle)
     if manifest.get('format') != 'pre-school-full-backup-v1':
@@ -93,6 +116,11 @@ try:
         raise ValueError('manifest database name is invalid')
     if target_name != source_name:
         raise ValueError('MONGO_URI database name must match the database recorded in the backup manifest')
+    source_endpoint_sha256 = manifest.get('sourceEndpointSha256')
+    if not isinstance(source_endpoint_sha256, str) or not re.fullmatch(r'[a-f0-9]{64}', source_endpoint_sha256):
+        raise ValueError('manifest source endpoint fingerprint is invalid')
+    if target_endpoint_sha256 == source_endpoint_sha256:
+        raise ValueError('restore target must be a different MongoDB deployment from the source backup')
     if manifest.get('contents') != ['mongo.archive.gz', 'uploads/', 'private-documents/']:
         raise ValueError('backup manifest contents are incomplete or unsupported')
     print(target_name)
@@ -101,19 +129,6 @@ except Exception as error:
     raise SystemExit(2)
 PY
 )" || exit 1
-
-MONGO_CONFIG="$TMP_DIR/mongorestore.yml"
-python3 - "$MONGO_CONFIG" "$MONGO_URI" <<'PY'
-import json
-import os
-import sys
-
-config_path, uri = sys.argv[1:]
-with open(config_path, 'w', encoding='utf-8') as handle:
-    handle.write('uri: ' + json.dumps(uri) + '\n')
-os.chmod(config_path, 0o600)
-PY
-
 echo "Restoring MongoDB database \"$DATABASE_NAME\". The target database will be dropped and recreated from the backup."
 mongorestore --config "$MONGO_CONFIG" --archive="$TMP_DIR/restore/mongo.archive.gz" --gzip --drop --objcheck --stopOnError
 
