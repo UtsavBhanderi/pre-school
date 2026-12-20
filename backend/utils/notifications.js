@@ -80,7 +80,6 @@ async function resolveNotificationRecipients({ audience = 'all', standard = 'all
       if (remainingEmails.size) {
         const legacyProfiles = await Teacher.find({
           standard: targetStandard,
-          Email: { $in: [...remainingEmails] },
           $or: [{ userId: null }, { userId: { $exists: false } }],
         }).select('Email').lean();
         const matchedEmails = new Set(legacyProfiles.map((profile) => String(profile.Email || '').trim().toLowerCase()));
