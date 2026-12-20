@@ -78,11 +78,6 @@ if [[ -d "$SOURCE_PRIVATE_ROOT" && "$SOURCE_PRIVATE_ROOT" != "$PRIVATE_DOCUMENT_
   esac
 fi
 
-chmod 750 "$UPLOAD_STORAGE_ROOT"
-chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
-find "$UPLOAD_STORAGE_ROOT" -type f -exec chmod 600 {} +
-find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type f -exec chmod 600 {} +
-
 if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
   if [[ "$SOURCE_UPLOAD_ROOT" == "$UPLOAD_STORAGE_ROOT" ]]; then
     echo "Source uploads already point at the configured target. Nothing to migrate."
@@ -102,6 +97,13 @@ if [[ -d "$SOURCE_PRIVATE_ROOT" ]]; then
 else
   echo "Legacy private document source not found; skipping: $SOURCE_PRIVATE_ROOT"
 fi
+
+chmod 750 "$UPLOAD_STORAGE_ROOT"
+chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+find "$UPLOAD_STORAGE_ROOT" -type d -exec chmod 750 {} +
+find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type d -exec chmod 700 {} +
+find "$UPLOAD_STORAGE_ROOT" -type f -exec chmod 600 {} +
+find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type f -exec chmod 600 {} +
 
 echo "Storage migration copy finished. Originals were not deleted and existing target files were not overwritten."
 echo "Verify file counts and checksums, then configure the application to use the target roots."
