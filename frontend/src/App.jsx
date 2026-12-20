@@ -39,6 +39,7 @@ import ForgotPassword from "./components/ForgotPassword.jsx";
 import ResetPassword from "./components/ResetPassword.jsx";
 import SchoolCommunication from "./components/SchoolCommunication.jsx";
 import NotificationDeliveryPage from "./components/NotificationDeliveryPage.jsx";
+import NotificationInboxPage from "./components/NotificationInboxPage.jsx";
 
 const PrivateRoute = ({ children, roles }) => {
   const { user, loading } = useContext(AuthContext);
@@ -78,6 +79,7 @@ const App = () => (
           />
         </Route>
 
+        <Route path="/notifications" element={<PrivateRoute roles={["admin", "teacher", "parent"]}><NotificationInboxPage /></PrivateRoute>} />
         <Route path="/parent-portal" element={<PrivateRoute roles={["parent"]}><ParentPortal /></PrivateRoute>} />
 
         <Route
