@@ -7,6 +7,14 @@ const crypto = require('crypto');
 const UPLOAD_DIRECTORIES = Object.freeze(['students', 'teachers', 'gallery', 'pdf', 'video']);
 const DOCUMENT_DIRECTORY = 'student-documents';
 
+function sameStoragePath(left, right) {
+  const resolvedLeft = path.resolve(left);
+  const resolvedRight = path.resolve(right);
+  return process.platform === 'win32'
+    ? resolvedLeft.toLowerCase() === resolvedRight.toLowerCase()
+    : resolvedLeft === resolvedRight;
+}
+
 function resolveConfiguredDirectory(value, fallback, name, env = process.env) {
   const configured = String(value || '').trim();
   if (!configured) return path.resolve(fallback);
@@ -48,7 +56,7 @@ function assertRealDirectory(directory) {
   const resolvedPath = path.resolve(directory);
   const directoryInfo = fs.lstatSync(resolvedPath);
   const realPath = fs.realpathSync(resolvedPath);
-  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory() || realPath !== resolvedPath) {
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory() || !sameStoragePath(realPath, resolvedPath)) {
     throw new Error('Configured storage directory must not be a symlink or pass through a symlinked parent: ' + path.basename(directory));
   }
 }
@@ -159,6 +167,7 @@ async function checkUploadStorage(env = process.env) {
 
 module.exports = {
   UPLOAD_DIRECTORIES,
+  sameStoragePath,
   getUploadStorageRoot,
   getUploadDirectory,
   getStudentDocumentStorageRoot,
