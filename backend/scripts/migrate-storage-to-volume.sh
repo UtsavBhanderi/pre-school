@@ -28,7 +28,20 @@ chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
 
 if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
   SOURCE_UPLOAD_ROOT="$(realpath "$SOURCE_UPLOAD_ROOT")"
-  if [[ "$SOURCE_UPLOAD_ROOT" == "$UPLOAD_STORAGE_ROOT" ]]; then
+  if # Old and new roots may not contain each other across the two data classes;
+# otherwise private documents could be copied into the normal media volume.
+if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
+  SOURCE_UPLOAD_ROOT="$(realpath "$SOURCE_UPLOAD_ROOT")"
+  case "$UPLOAD_STORAGE_ROOT/" in "$SOURCE_UPLOAD_ROOT/"*) echo "Uploads target cannot be nested in the legacy uploads source." >&2; exit 1 ;; esac
+  case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$SOURCE_UPLOAD_ROOT/"*) echo "Private document target cannot be nested in the legacy uploads source." >&2; exit 1 ;; esac
+fi
+if [[ -d "$SOURCE_PRIVATE_ROOT" ]]; then
+  SOURCE_PRIVATE_ROOT="$(realpath "$SOURCE_PRIVATE_ROOT")"
+  case "$UPLOAD_STORAGE_ROOT/" in "$SOURCE_PRIVATE_ROOT/"*) echo "Uploads target cannot be nested in the legacy private documents source." >&2; exit 1 ;; esac
+  case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$SOURCE_PRIVATE_ROOT/"*) echo "Private document target cannot be nested in the legacy private documents source." >&2; exit 1 ;; esac
+fi
+
+[[ "$SOURCE_UPLOAD_ROOT" == "$UPLOAD_STORAGE_ROOT" ]]; then
     echo "Source uploads already point at the configured target. Nothing to migrate."
   else
     case "$UPLOAD_STORAGE_ROOT/" in "$SOURCE_UPLOAD_ROOT/"*) echo "Target uploads cannot be nested inside the legacy uploads source." >&2; exit 1 ;; esac
