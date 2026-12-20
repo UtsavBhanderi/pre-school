@@ -19,6 +19,8 @@ async function removeUnreferencedManagedMediaFile({
 
   const parsed = parsePrivateMediaReference(reference);
   if (!parsed || parsed.type !== type || !parsed.serveable) return false;
+  const canonicalReference = 'uploads/' + type + '/' + parsed.filename;
+  if (reference !== canonicalReference && reference !== '/' + canonicalReference) return false;
 
   const storedReferences = [
     'uploads/' + type + '/' + parsed.filename,
