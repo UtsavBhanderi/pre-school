@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Photo = require('../models/Photo');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { removeUnreferencedManagedMediaFile } = require('../utils/unreferencedMediaCleanup');
 
 const uploadRoot = getUploadDirectory('gallery');
 const photoFilePath = (file) => file ? '/uploads/gallery/' + file.filename : '';
@@ -59,7 +60,9 @@ const updatePhoto = async (req, res) => {
     photo.sequence = sequence;
     if (req.file) photo.url = photoFilePath(req.file);
     await photo.save();
-    if (req.file && oldUrl && oldUrl !== photo.url) await removeManagedUploadFile(uploadRoot, oldUrl);
+    if (req.file && oldUrl && oldUrl !== photo.url) {
+      await removeUnreferencedManagedMediaFile({ Model: Photo, fields: ['url'], uploadRoot, reference: oldUrl, type: 'gallery' });
+    }
     return res.status(200).json(photo);
   } catch (error) {
     await removeManagedUploadFile(uploadRoot, req.file?.path);
@@ -73,7 +76,9 @@ const deletePhoto = async (req, res) => {
   try {
     const photo = await Photo.findByIdAndDelete(req.params.id);
     if (!photo) return res.status(404).json({ message: 'Gallery photo not found.' });
-    if (photo.url) await removeManagedUploadFile(uploadRoot, photo.url);
+    if (photo.url) {
+      await removeUnreferencedManagedMediaFile({ Model: Photo, fields: ['url'], uploadRoot, reference: photo.url, type: 'gallery' });
+    }
     return res.status(200).json({ message: 'Gallery photo deleted.' });
   } catch (error) {
     console.error('Unable to delete gallery photo:', error?.name || 'database_error');
