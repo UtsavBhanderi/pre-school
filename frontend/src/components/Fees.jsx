@@ -112,7 +112,7 @@ const Fees = () => {
   const [standardFees, setStandardFees] = useState({});
   const [formData, setFormData] = useState({
     studentName: "",
-    studentPhoneNumber: "",
+    ParentsMobileNumber: "",
     batchYear: "",
     standard: "",
     totalStandardFees: 0,
@@ -208,7 +208,7 @@ const Fees = () => {
   const resetForm = () => {
     setFormData({
       studentName: "",
-      studentPhoneNumber: "",
+      ParentsMobileNumber: "",
       batchYear: "",
       standard: "",
       totalStandardFees: 0,
@@ -233,7 +233,7 @@ const Fees = () => {
       : Math.max(0, Math.round((totalFeesPaid - itemizedPayments) * 100) / 100);
     setFormData({
       studentName: fees.studentName || "",
-      studentPhoneNumber: fees.studentPhoneNumber || "",
+      ParentsMobileNumber: fees.ParentsMobileNumber || "",
       batchYear: fees.batchYear || "",
       standard: fees.standard || "",
       totalStandardFees: Number(fees.totalStandardFees) || 0,
@@ -561,7 +561,7 @@ const Fees = () => {
             </div>
             <div className="form-group col-12 col-md-6">
               <label htmlFor="fee-parent-phone">Parent mobile number</label>
-              <input id="fee-parent-phone" type="tel" inputMode="tel" autoComplete="tel" name="studentPhoneNumber" value={formData.studentPhoneNumber} onChange={handleInputChange} className="form-control" placeholder="Parent / guardian mobile" required />
+              <input id="fee-parent-phone" type="tel" inputMode="tel" autoComplete="tel" name="ParentsMobileNumber" value={formData.ParentsMobileNumber} onChange={handleInputChange} className="form-control" placeholder="Parent / guardian mobile" required={!editMode} />
             </div>
             <div className="form-group col-12 col-md-6">
               <label htmlFor="fee-school-year">Academic year</label>
@@ -738,7 +738,7 @@ const Fees = () => {
                 <th>GR No.</th>
                 <th>Standard</th>
                 <th>Student Name</th>
-                <th>Register Number</th>
+                <th>Parent mobile</th>
                 <th>Parent's Email ID.</th>
                 {/* <td>Father Number</td> */}
                 {/* <td>Mother Number</td> */}
@@ -769,7 +769,7 @@ const Fees = () => {
                   <td>{fees.stuNo}</td>
                   <td>{fees.standard}</td>
                   <td>{fees.studentName}</td>
-                  <td>{fees.studentPhoneNumber}</td>
+                  <td>{fees.ParentsMobileNumber || fees.ParentsPhoneNumber || "—"}</td>
                   <td>{fees.parentEmail}</td>
                   {/* <td>{fees.ParentsMobileNumber}</td> */}
                   {/* <td>{fees.ParentsPhoneNumber}</td> */}
@@ -878,7 +878,7 @@ const Fees = () => {
                 </div>
                 <div className="fee-mobile-meta">
                   <span>Academic year: {fee.batchYear || "—"}</span>
-                  <span>Parent mobile: {fee.studentPhoneNumber || fee.ParentsMobileNumber || "—"}</span>
+                  <span>Parent mobile: {fee.ParentsMobileNumber || fee.ParentsPhoneNumber || "—"}</span>
                 </div>
                 <div className="fee-mobile-actions">
                   {Array.isArray(fee.paymentDetails) && fee.paymentDetails.length > 0 && <button type="button" className="btn btn-outline-primary" onClick={() => openReceipt(fee, fee.paymentDetails.length - 1)}>Receipt</button>}
