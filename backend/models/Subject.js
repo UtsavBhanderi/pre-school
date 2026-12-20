@@ -9,7 +9,13 @@ const subjectSchema = new mongoose.Schema({
   subjects: {
     type: [String], // Array of subject names for that standard
     // type: [], // Array of subject names for that standard
-    required: true
+    required: true,
+    validate: {
+      validator(value) {
+        return Array.isArray(value) && value.length >= 1 && value.length <= 10;
+      },
+      message: 'A class may have between 1 and 10 subjects.'
+    }
   }
 });
 
