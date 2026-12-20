@@ -55,6 +55,18 @@ test('migration and restore scripts restrict permissions on existing files', () 
   }
 });
 
+test('backup output destination is checked against live volumes before it is created', () => {
+  const backup = fs.readFileSync(scripts[0], 'utf8');
+  const outputParent = backup.indexOf('BACKUP_OUTPUT_PARENT="$(canonical_existing_directory');
+  const uploadsGuard = backup.indexOf('Backup output must be outside the live uploads volume.');
+  const privateGuard = backup.indexOf('Backup output must be outside the private documents volume.');
+  const createOutput = backup.indexOf('mkdir "$BACKUP_OUTPUT_DIR"');
+  assert.ok(outputParent >= 0);
+  assert.ok(uploadsGuard > outputParent);
+  assert.ok(privateGuard > outputParent);
+  assert.ok(createOutput > uploadsGuard && createOutput > privateGuard);
+});
+
 test('backup requires a consistent point-in-time acknowledgement and rejects symlinked data', () => {
   const backup = fs.readFileSync(scripts[0], 'utf8');
   assert.match(backup, /BACKUP_QUIESCED/);
