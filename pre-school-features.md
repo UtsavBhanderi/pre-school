@@ -52,13 +52,13 @@ Additional workflow features include:
 - Multi-select and select-all interactions for filtered student rows.
 - Excel export functionality for student data.
 - A student profile view that brings together the student's record, fee information, payment history, and report-card data.
-- Uploading and serving student photographs through the backend's uploads directory.
+- Student photographs are uploaded to backend media storage and delivered through authorized media routes.
 
 ## 3. Teacher Registration and Staff Records
 
 The teacher-registration module provides record creation, listing, editing, and deletion for teachers. The teacher form supports personal and contact information, class/standard-related information, and photo uploads, including a teacher photo and parent photographs where supplied by the form.
 
-Teacher records can be listed and filtered in the frontend. The backend uses a dedicated Teacher model and upload path for teacher images.
+Teacher records can be listed and filtered in the frontend. The backend uses a dedicated Teacher model and protected media handling for teacher images.
 
 ## 4. Attendance Management
 
@@ -126,7 +126,7 @@ The PDF administration screen manages learning documents.
 - A PDF/resource can be represented by an external URL or an uploaded file.
 - Resource metadata includes title, standard, subject, and chapter.
 - Existing resources can be listed, filtered, edited, and deleted.
-- Uploaded documents are stored under the backend PDF uploads directory and made available through static file serving.
+- Uploaded documents are stored in backend media storage and delivered through authorized media routes.
 
 ## 11. Video Learning Resources
 
@@ -136,7 +136,7 @@ The video administration screen follows a similar resource-management workflow.
 - Metadata includes title, standard, subject, and chapter.
 - The listing supports filtering by title, standard, subject, and chapter.
 - Video records can be created, edited, and deleted.
-- Uploaded video files are stored under the backend video uploads directory.
+- Uploaded video files are stored in backend media storage and delivered through authorized media routes.
 
 ## 12. Photo Gallery Management
 
@@ -146,7 +146,7 @@ The gallery dashboard supports management of school photos.
 - Photo records can be viewed, edited, and deleted.
 - The gallery controller sorts photos by sequence.
 - The backend provides an endpoint to update an individual photo's sequence, supporting ordering of gallery items.
-- Uploaded gallery images are served from the gallery uploads directory.
+- Uploaded gallery images are stored in backend media storage and delivered through authorized media routes.
 
 ## 13. Teacher Daily Work Reports
 
