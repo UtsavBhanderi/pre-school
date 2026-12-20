@@ -77,6 +77,23 @@ test('fee history is append-only and legacy paid balances remain intact', {
     paymentDetails: [],
   });
 
+  await t.test('fee records keep student and parent phone numbers in separate fields', async () => {
+    const response = await api('/api/fees/create', {
+      method: 'POST',
+      body: {
+        studentName: 'Phone Mapping ' + tag,
+        studentPhoneNumber: '9000000001',
+        ParentsMobileNumber: '9000000002',
+        standard: 'Nursery',
+        batchYear: '2026-2027',
+        totalStandardFees: 1000,
+      },
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.data.studentPhoneNumber, '9000000001');
+    assert.equal(response.data.ParentsMobileNumber, '9000000002');
+  });
+
   await t.test('a text-only edit cannot erase an existing paid balance', async () => {
     const response = await api('/api/fees/update/' + paid._id, {
       method: 'PUT',
