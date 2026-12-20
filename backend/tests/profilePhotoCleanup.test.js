@@ -67,6 +67,33 @@ test('a shared profile photo is retained while another profile references it', a
   }
 });
 
+test('external URLs that contain an uploads-looking path are never removed', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'profile-photo-external-'));
+  const root = path.join(base, 'students');
+  const previousUploadRoot = process.env.UPLOAD_STORAGE_ROOT;
+  const filename = 'cdn-' + crypto.randomUUID() + '.jpg';
+  const file = path.join(root, filename);
+  try {
+    process.env.UPLOAD_STORAGE_ROOT = base;
+    await fs.mkdir(root, { recursive: true });
+    await fs.writeFile(file, 'photo');
+    const result = await removeUnreferencedProfilePhotos({
+      Model: { exists: async () => { throw new Error('External URL must not trigger a database reference check'); } },
+      profileId: crypto.randomUUID(),
+      oldRecord: { studentPhoto: 'https://cdn.example.test/uploads/students/' + filename },
+      newRecord: null,
+      fields: ['studentPhoto', 'motherPhoto', 'fatherPhoto'],
+      type: 'students',
+    });
+    assert.deepEqual(result, { checked: 0, removed: 0 });
+    assert.equal(await fs.readFile(file, 'utf8'), 'photo');
+  } finally {
+    if (previousUploadRoot === undefined) delete process.env.UPLOAD_STORAGE_ROOT;
+    else process.env.UPLOAD_STORAGE_ROOT = previousUploadRoot;
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
 test('photos still used by the updated profile and unrelated paths are never removed', async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'profile-photo-still-used-'));
   const root = path.join(base, 'students');
