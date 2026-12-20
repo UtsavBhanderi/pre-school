@@ -20,8 +20,8 @@ function validateSubjectInput(input, requireStandard) {
     return { valid: false, message: 'Choose a class / standard between 1 and 60 characters.' };
   }
 
-  if (!Array.isArray(body.subjects) || body.subjects.length < 1 || body.subjects.length > 30) {
-    return { valid: false, message: 'Add between 1 and 30 subjects for this class.' };
+  if (!Array.isArray(body.subjects) || body.subjects.length < 1 || body.subjects.length > 10) {
+    return { valid: false, message: 'Add between 1 and 10 subjects for this class.' };
   }
 
   const subjects = [];
