@@ -20,10 +20,22 @@ command -v age >/dev/null 2>&1 || { echo "age is required for encrypted backups.
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required." >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required." >&2; exit 1; }
 
-[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both persistent storage roots must already exist." >&2; exit 1; }
-[[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Persistent storage roots must not be symlinks." >&2; exit 1; }
-UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
-PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
+canonical_existing_directory() {
+  local configured="$1"
+  local label="$2"
+  local canonical
+  [[ -d "$configured" ]] || { echo "$label must already exist." >&2; return 1; }
+  canonical="$(realpath -e "$configured")" || { echo "$label could not be resolved." >&2; return 1; }
+  local expected="${configured%/}"
+  if [[ "$canonical" != "$expected" || "$canonical" == "/" ]]; then
+    echo "$label must be a canonical, non-symlink directory path (including every parent directory)." >&2
+    return 1
+  fi
+  printf '%s' "$canonical"
+}
+
+UPLOAD_STORAGE_ROOT="$(canonical_existing_directory "$UPLOAD_STORAGE_ROOT" "UPLOAD_STORAGE_ROOT")"
+PRIVATE_DOCUMENT_STORAGE_ROOT="$(canonical_existing_directory "$PRIVATE_DOCUMENT_STORAGE_ROOT" "PRIVATE_DOCUMENT_STORAGE_ROOT")"
 [[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
 case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
   "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside the uploads volume." >&2; exit 1 ;;
@@ -39,8 +51,7 @@ if [[ -n "$FIRST_STORAGE_SYMLINK" ]]; then
 fi
 
 mkdir -p "$BACKUP_OUTPUT_DIR"
-[[ ! -L "$BACKUP_OUTPUT_DIR" ]] || { echo "Backup output directory must not be a symlink." >&2; exit 1; }
-BACKUP_OUTPUT_DIR="$(realpath "$BACKUP_OUTPUT_DIR")"
+BACKUP_OUTPUT_DIR="$(canonical_existing_directory "$BACKUP_OUTPUT_DIR" "BACKUP_OUTPUT_DIR")"
 chmod 700 "$BACKUP_OUTPUT_DIR"
 case "$BACKUP_OUTPUT_DIR/" in
   "$UPLOAD_STORAGE_ROOT/"*) echo "Backup output must be outside the live uploads volume." >&2; exit 1 ;;
