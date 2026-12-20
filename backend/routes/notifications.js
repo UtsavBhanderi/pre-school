@@ -9,6 +9,15 @@ const { isNotificationEmailEnabled, getSmtpConfiguration } = require('../utils/n
 
 const router = express.Router();
 
+function maskEmail(value) {
+  const email = String(value || '').trim();
+  const separator = email.indexOf('@');
+  if (separator < 1) return email ? 'Hidden email address' : '';
+  const local = email.slice(0, separator);
+  const domain = email.slice(separator + 1);
+  return (local.length > 1 ? local[0] + '***' : '*') + '@' + domain;
+}
+
 function serializeNotification(item) {
   return {
     id: String(item._id),
@@ -83,7 +92,7 @@ router.get('/deliveries', async (req, res) => {
         channel: item.channel,
         status: item.status,
         subject: item.subject,
-        recipient: item.recipient,
+        recipient: maskEmail(item.recipient),
         username: item.userId?.username || 'User account',
         attempts: item.attempts,
         retries: item.retries,
