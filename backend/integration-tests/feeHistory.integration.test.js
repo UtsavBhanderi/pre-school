@@ -270,6 +270,16 @@ test('fee history is append-only and legacy paid balances remain intact', {
     assert.equal(response.data.paymentCount, 2);
     assert.deepEqual(response.data.byMethod.map((item) => [item.method, item.total]), [['cash', 100], ['upi', 75]]);
     assert.equal(response.data.entries.find((entry) => entry.method === 'upi').reference, 'UPI-REPORT');
+
+    const byDate = await api('/api/fees/fees-by-date?date=11%2F24%2F2026');
+    assert.equal(byDate.status, 200);
+    const matchingStudentPayments = byDate.data.filter((entry) => entry.rollNo === 'REPORT-' + tag);
+    assert.equal(matchingStudentPayments.length, 2);
+    assert.deepEqual(
+      matchingStudentPayments.map((entry) => entry.totalPaid).sort((a, b) => a - b),
+      [75, 100],
+    );
+    assert.ok(matchingStudentPayments.every((entry) => entry.paymentDate === '2026-11-24T00:00:00.000Z'));
   });
 
   await t.test('collection report validates date ranges', async () => {
