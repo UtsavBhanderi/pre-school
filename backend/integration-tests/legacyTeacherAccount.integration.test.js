@@ -144,6 +144,21 @@ test('school administrators manually create teacher logins that can sign in with
     assert.match(response.data.message, /invalid or has expired/i);
   });
 
+  await t.test('account registration rejects tokens signed with a non-application HMAC algorithm', async () => {
+    const alternateToken = jwt.sign(
+      { user: { id: String(admin._id), role: 'admin', authVersion: 0 } },
+      process.env.JWT_SECRET,
+      { algorithm: 'HS384', expiresIn: '1h' },
+    );
+    const response = await api('/api/auth/register', {
+      token: alternateToken,
+      method: 'POST',
+      body: {},
+    });
+    assert.equal(response.status, 401);
+    assert.match(response.data.message, /invalid or has expired/i);
+  });
+
   await t.test('teacher birthday view returns only the fields required by the birthday screen', async () => {
     await Teacher.updateOne(
       { Email: teacherEmail },
