@@ -107,7 +107,13 @@ test('school administrators manually create teacher logins that can sign in with
 
     const readiness = await api('/api/ready');
     assert.equal(readiness.status, 200);
-    assert.deepEqual(readiness.data, { status: 'ready', database: 'connected' });
+    assert.equal(readiness.data.status, 'ready');
+    assert.equal(readiness.data.database, 'connected');
+    assert.equal(readiness.data.storage.ready, true);
+    assert.equal(readiness.data.storage.directories.length, 6);
+    assert.ok(readiness.data.storage.directories.every((directory) => directory.writable));
+    assert.equal(Object.prototype.hasOwnProperty.call(readiness.data.storage, 'uploadRoot'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(readiness.data.storage, 'privateDocumentRoot'), false);
   });
 
   await t.test('readiness fails closed while MongoDB is disconnected but liveness remains available', async () => {
@@ -119,7 +125,9 @@ test('school administrators manually create teacher logins that can sign in with
 
       const readiness = await api('/api/ready');
       assert.equal(readiness.status, 503);
-      assert.deepEqual(readiness.data, { status: 'not_ready', database: 'disconnected' });
+      assert.equal(readiness.data.status, 'not_ready');
+      assert.equal(readiness.data.database, 'disconnected');
+      assert.equal(readiness.data.storage.ready, true);
     } finally {
       await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
     }
