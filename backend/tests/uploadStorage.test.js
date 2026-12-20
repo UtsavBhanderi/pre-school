@@ -12,7 +12,14 @@ const {
   getStudentDocumentStorageRoot,
   ensureUploadDirectoriesSync,
   checkUploadStorage,
+  sameStoragePath,
 } = require('../utils/uploadStorage');
+
+test('canonical storage paths compare consistently with the current platform', () => {
+  assert.equal(sameStoragePath('/tmp/school/storage', '/tmp/school/storage'), true);
+  assert.equal(sameStoragePath('/tmp/school/storage', '/tmp/school/other'), false);
+  assert.equal(sameStoragePath('/tmp/school/storage', '/tmp/school/Storage'), process.platform === 'win32');
+});
 
 test('resolves configured media and private document roots without depending on the launch directory', async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'school-storage-config-'));
