@@ -179,7 +179,7 @@ router.get('/:studentId/:documentId/download', async (req, res) => {
       fs.promises.realpath(privateDocumentRoot),
       fs.promises.realpath(absolutePath),
     ]);
-    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || !realFile.startsWith(realRoot + path.sep)) {
+    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() || realRoot !== privateDocumentRoot || !realFile.startsWith(realRoot + path.sep)) {
       return res.status(400).json({ message: 'Invalid private document path.' });
     }
 
