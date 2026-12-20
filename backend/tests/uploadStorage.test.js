@@ -69,6 +69,32 @@ test('private student documents cannot share or nest inside either storage root'
   }), /separate, non-overlapping directories/);
 });
 
+test('production startup requires pre-mounted volume roots and readiness never creates replacements', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'school-storage-missing-volume-'));
+  const uploadRoot = path.join(base, 'not-mounted', 'uploads');
+  const privateRoot = path.join(base, 'not-mounted', 'private-documents');
+  const env = {
+    NODE_ENV: 'production',
+    UPLOAD_STORAGE_ROOT: uploadRoot,
+    PRIVATE_DOCUMENT_STORAGE_ROOT: privateRoot,
+  };
+  try {
+    assert.throws(() => ensureUploadDirectoriesSync(env), /ENOENT|no such file/i);
+    assert.equal(await fs.stat(uploadRoot).then(() => true).catch(() => false), false);
+    const missingReadiness = await checkUploadStorage(env);
+    assert.equal(missingReadiness.ready, false);
+    assert.equal(await fs.stat(uploadRoot).then(() => true).catch(() => false), false);
+
+    await fs.mkdir(uploadRoot, { recursive: true });
+    await fs.mkdir(privateRoot, { recursive: true });
+    ensureUploadDirectoriesSync(env);
+    const ready = await checkUploadStorage(env);
+    assert.equal(ready.ready, true);
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
 test('production storage configuration rejects relative and overlapping directories', () => {
   assert.throws(
     () => getUploadStorageRoot({ NODE_ENV: 'production', UPLOAD_STORAGE_ROOT: 'uploads' }),
