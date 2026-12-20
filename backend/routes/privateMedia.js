@@ -135,11 +135,14 @@ async function serveTenantMedia(req, res, claims) {
       return res.status(400).json({ message: 'Invalid private media path.' });
     }
 
-    const [realRoot, realFile] = await Promise.all([
+    const [rootInfo, fileInfo, realRoot, realFile] = await Promise.all([
+      fs.promises.lstat(mediaRoot),
+      fs.promises.lstat(absolutePath),
       fs.promises.realpath(mediaRoot),
       fs.promises.realpath(absolutePath),
     ]);
-    if (!realFile.startsWith(realRoot + path.sep)) {
+    if (rootInfo.isSymbolicLink() || fileInfo.isSymbolicLink() ||
+        !sameStoragePath(realRoot, mediaRoot) || !realFile.startsWith(realRoot + path.sep)) {
       return res.status(400).json({ message: 'Invalid private media path.' });
     }
     const stat = await fs.promises.stat(realFile);
