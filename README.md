@@ -116,7 +116,7 @@ The command reads the configured backend `.env`, copies missing files only, skip
 
 ### Encrypted backup and restore
 
-Install MongoDB Database Tools (`mongodump` / `mongorestore`), `age`, `tar`, `rsync` and `sha256sum` on the backup host. Generate an age key pair once:
+Install MongoDB Database Tools 100.3 or newer (`mongodump` / `mongorestore` with `--config` support), `age`, `tar`, `rsync` and `sha256sum` on the backup host. Generate an age key pair once:
 
 ```bash
 age-keygen -o preschool-backup-identity.txt
