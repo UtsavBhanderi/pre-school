@@ -80,6 +80,8 @@ fi
 
 chmod 750 "$UPLOAD_STORAGE_ROOT"
 chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+find "$UPLOAD_STORAGE_ROOT" -type f -exec chmod 600 {} +
+find "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type f -exec chmod 600 {} +
 
 if [[ -d "$SOURCE_UPLOAD_ROOT" ]]; then
   if [[ "$SOURCE_UPLOAD_ROOT" == "$UPLOAD_STORAGE_ROOT" ]]; then
