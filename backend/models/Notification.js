@@ -6,7 +6,7 @@ const NotificationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   category: {
     type: String,
-    enum: ['announcement', 'school_message', 'homework', 'poll', 'parent_complaint', 'complaint_reply', 'system'],
+    enum: ['announcement', 'school_message', 'homework', 'poll', 'parent_complaint', 'complaint_reply', 'attendance', 'fee_payment', 'report_card', 'calendar_event', 'daily_work_report', 'system'],
     required: true,
   },
   title: { type: String, required: true, trim: true, maxlength: 120 },
