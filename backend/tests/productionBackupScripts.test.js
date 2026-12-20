@@ -78,7 +78,8 @@ test('backup requires a consistent point-in-time acknowledgement and rejects sym
 test('restore requires an existing mount and validates archive paths before extraction', () => {
   const restore = fs.readFileSync(scripts[1], 'utf8');
   assert.match(restore, /BACKUP_FILE\.sha256/);
-  assert.match(restore, /Both target persistent volume roots must already exist/);
+  assert.match(restore, /canonical_existing_directory "\\$UPLOAD_STORAGE_ROOT" "UPLOAD_STORAGE_ROOT"/);
+  assert.match(restore, /canonical_existing_directory "\\$PRIVATE_DOCUMENT_STORAGE_ROOT" "PRIVATE_DOCUMENT_STORAGE_ROOT"/);
   assert.match(restore, /find "\$UPLOAD_STORAGE_ROOT" "\$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l/);
   assert.match(restore, /ARCHIVE_MEMBERS/);
   assert.match(restore, /unsafe path/);
