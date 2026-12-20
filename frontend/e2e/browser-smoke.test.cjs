@@ -2288,6 +2288,14 @@ test('teachers can use Save & Next, carry assessment dates forward, edit results
   await page.getByRole('status').filter({ hasText: /Marks saved\. Ready for Mira Demo Shah/ }).waitFor();
   const nextDialog = page.getByRole('dialog', { name: /Enter marks · Mira/ });
   await nextDialog.waitFor();
+  // The next dialog may mount before React has committed all carried date state.
+  // Wait for the control value itself so this checks persistence, not render timing.
+  await page.waitForFunction(() =>
+    document.querySelector('#report-common-assessment-date')?.value === '2026-11-20'
+  );
+  await page.waitForFunction(() =>
+    document.querySelector('.report-entry-mobile-list input[type="date"]')?.value === '2026-11-20'
+  );
   assert.equal(await nextDialog.getByLabel('One date for all subjects').inputValue(), '2026-11-20');
   assert.equal(await nextDialog.getByLabel('Assessment date', { exact: true }).first().inputValue(), '2026-11-20');
   await nextDialog.locator('.report-entry-mobile-list input[type="number"]').nth(0).fill('20');
