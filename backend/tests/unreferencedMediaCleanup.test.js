@@ -90,6 +90,7 @@ test('external, malformed and wrong-category paths are never removed', async () 
     const Model = { exists: async () => { throw new Error('Reference lookup must not run'); } };
     for (const [reference, type] of [
       ['https://cdn.example.test/image.png', 'gallery'],
+      ['https://cdn.example.test/uploads/gallery/' + fixture.filename, 'gallery'],
       ['uploads/gallery/../secret.png', 'gallery'],
       [fixture.reference, 'pdf'],
     ]) {
