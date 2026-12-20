@@ -91,7 +91,7 @@ The notice board is internal to this software. It does not send WhatsApp, SMS or
 2. Filter the school's submissions by date, teacher, class or subject/activity.
 3. Review the reported working hours, student count and classroom summary.
 
-The current single-school report screen does not provide branch selection, approval statuses or edit/resubmit actions. Contact the administrator promptly if a submitted report needs correction. Avoid including sensitive family or medical details in the classroom summary.
+The current single-school report screen does not provide branch-based workspaces, approval statuses or edit/resubmit actions. Contact the administrator promptly if a submitted report needs correction. Avoid including sensitive family or medical details in the classroom summary.
 
 ## If something goes wrong
 
