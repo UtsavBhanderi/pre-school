@@ -12,6 +12,7 @@ set -euo pipefail
 [[ "$RESTORE_CONFIRM" == "YES" ]] || { echo "Restore not confirmed. Set RESTORE_CONFIRM=YES." >&2; exit 1; }
 [[ "$RESTORE_DROP_DATABASE" == "YES" ]] || { echo "Full restore requires RESTORE_DROP_DATABASE=YES. The selected MongoDB database will be replaced." >&2; exit 1; }
 [[ -f "$BACKUP_FILE" && -f "$BACKUP_AGE_IDENTITY_FILE" ]] || { echo "Backup file and age identity file must exist." >&2; exit 1; }
+[[ "$UPLOAD_STORAGE_ROOT" == /* && "$PRIVATE_DOCUMENT_STORAGE_ROOT" == /* ]] || { echo "Both restore storage roots must be absolute paths." >&2; exit 1; }
 
 command -v age >/dev/null 2>&1 || { echo "age is required." >&2; exit 1; }
 command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
