@@ -170,6 +170,12 @@ test('student deletion preserves parent, academic and paid-fee history', {
     assert.equal(unchanged.standard, 'ENG NR.');
     assert.equal(unchanged.batchYear, '2026-2027');
     assert.equal(unchanged.academicHistory.length, 0);
+
+    // This temporary student must not affect later class-roster/promotion tests.
+    await Promise.all([
+      Student.deleteOne({ _id: student._id }),
+      Fees.deleteOne({ stuNo: student.stuNo }),
+    ]);
   });
 
   await t.test('promotion, transfer, withdrawal and reactivation preserve student and fee history', async () => {
