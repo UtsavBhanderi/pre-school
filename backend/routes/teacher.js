@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const multer = require('multer');
 const path = require('path');
+const crypto = require('crypto');
 const Teacher = require('../models/Teacher');
 const User = require('../models/User');
 const Student = require('../models/Student');
@@ -43,7 +44,8 @@ const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { TEACHER_PROFILE_FIELDS, pickProfileFields } = require('../utils/legacyProfileFields');
 const { escapeRegExp } = require('../utils/legacyTeacherClass');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
-const uploadRoot = path.resolve(__dirname, '../uploads/teachers');
+const { getUploadDirectory } = require('../utils/uploadStorage');
+const uploadRoot = getUploadDirectory('teachers');
 
 async function cleanupRequestUploads(req) {
     const files = Object.values(req.files || {}).flat().filter(Boolean);
@@ -54,7 +56,7 @@ const storage = multer.diskStorage({
         cb(null, uploadRoot);
     },
     filename: (req, file, cb) => {
-        cb(null, Date.now() + '-' + path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_'));
+        cb(null, crypto.randomUUID() + path.extname(file.originalname || '').toLowerCase());
     }
 });
 
