@@ -126,6 +126,31 @@ test('student deletion preserves parent, academic and paid-fee history', {
   });
 
 
+  await t.test('student profile accepts valid parent email edits and rejects invalid addresses', async () => {
+    const student = await Student.create({
+      firstName: 'Parent Email',
+      standard: 'ENG JR.',
+      stuNo: 'PARENT-EMAIL-' + tag,
+      parentEmail: 'old.parent@example.test',
+    });
+
+    const validUpdate = await api('/api/students/' + student._id, {
+      method: 'PUT',
+      body: { parentEmail: 'new.parent@example.test' },
+    });
+    assert.equal(validUpdate.status, 200);
+    assert.equal(validUpdate.data.student.parentEmail, 'new.parent@example.test');
+
+    const invalidUpdate = await api('/api/students/' + student._id, {
+      method: 'PUT',
+      body: { parentEmail: 'not-an-email' },
+    });
+    assert.equal(invalidUpdate.status, 400);
+
+    const saved = await Student.findById(student._id).lean();
+    assert.equal(saved.parentEmail, 'new.parent@example.test');
+  });
+
   await t.test('promotion, transfer, withdrawal and reactivation preserve student and fee history', async () => {
     const student = await Student.create({ firstName: 'Lifecycle', middleName: 'Test', lastName: 'Student', standard: 'ENG NR.', batchYear: '2026-2027', stuNo: 'LIFECYCLE-' + tag });
     await Fees.updateOne({ stuNo: student.stuNo }, { $set: { totalFeesPaid: 250, paymentDetails: [{ date: '11/21/2026', time: '10:00 AM', amount: 250 }] } });
