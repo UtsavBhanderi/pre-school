@@ -15,6 +15,8 @@ This release is deliberately for **one preschool using one school-wide dataset**
 - School calendar, events, holidays and birthdays.
 - Worksheets, PDFs, learning videos and school photo gallery.
 - School notices and family engagement: homework, parent messages/complaints and polls.
+- A unified notification inbox for administrators, teachers and parents, including unread counts, read/archive controls and class-scoped alerts for notices, messages, homework, polls, absences, fee payments, report cards, calendar updates and teacher work reports.
+- Optional notification emails through the configured SMTP server, with per-account email preferences, retryable delivery records and an administrator delivery report. Browser desktop alerts are permission-based and work while the school portal is running.
 - A mobile-friendly parent portal showing only children linked to the authenticated family account.
 
 Parents do not register or need an invitation. They use the school's one shared parent portal link and sign in with the child's GR/admission number (or registered parent email) plus the mobile number saved in the school record. Teachers are added manually by the administrator and sign in with their email and password.
@@ -44,11 +46,12 @@ Copy `.env.example` to `.env` and set:
 - `FRONTEND_ORIGIN`: allowed frontend origin.
 - `FRONTEND_URL`: public frontend origin used to generate the parent portal link.
 - `API_PUBLIC_URL`: canonical public API origin for signed private media links.
+- `NOTIFICATION_EMAIL_ENABLED`: keep `false` until SMTP is verified with the administrator test-email action; set `true` only when the school is ready to send automatic notification emails.
 - `PRIVATE_MEDIA_SECRET`: a separate strong random secret for short-lived private media links.
 
 Set `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` together before the first start to create the first administrator. Use a 12–128 character password. The bootstrap step skips account creation if an administrator already exists; remove these bootstrap values after the initial setup.
 
-Password recovery email requires SMTP configuration in production: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `EMAIL_USER`, `EMAIL_PASS` and `EMAIL_FROM`. Organization verification and invitation emails are not part of this release.
+Password recovery email requires SMTP configuration in production: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `EMAIL_USER`, `EMAIL_PASS` and `EMAIL_FROM`. Verify SMTP from the administrator's **Email delivery status** page before setting `NOTIFICATION_EMAIL_ENABLED=true`. WhatsApp and SMS delivery are not connected in this release; they require a school-selected provider account, credentials, and any required sender/template approvals. Organization verification and invitation emails are not part of this release.
 
 Start the API:
 
