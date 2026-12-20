@@ -148,6 +148,28 @@ test('single-school parent engagement supports homework, private messages and po
     assert.equal(childHistory.records[0].status, 'present');
   });
 
+  await t.test('new absence entries notify only the family linked to that child', async () => {
+    const today = getTodayInTimeZone(process.env.SCHOOL_TIME_ZONE || 'Asia/Kolkata');
+    const saved = await api('/api/attendance/attendance', {
+      token: adminToken,
+      method: 'POST',
+      body: {
+        date: today,
+        studentDetails: [{ studentId: String(student._id), status: 'absent', reason: 'Private test reason' }],
+      },
+    });
+    assert.ok([200, 201].includes(saved.status));
+    const [parentInbox, outsiderInbox] = await Promise.all([
+      api('/api/notifications', { token: parentToken }),
+      api('/api/notifications', { token: outsiderToken }),
+    ]);
+    const alert = parentInbox.data.notifications.find((item) => item.category === 'attendance' && item.sourceType === 'attendance-absence');
+    assert.ok(alert);
+    assert.match(alert.message, /marked absent/);
+    assert.doesNotMatch(alert.message, /Private test reason/);
+    assert.ok(!outsiderInbox.data.notifications.some((item) => item.sourceType === 'attendance-absence'));
+  });
+
   await t.test('staff publishes class homework and parents see only linked children', async () => {
     const published = await api('/api/school-engagement/staff/homework', {
       token: adminToken, method: 'POST',
