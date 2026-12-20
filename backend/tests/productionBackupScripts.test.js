@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -53,6 +55,64 @@ test('restore requires an existing mount and validates archive paths before extr
   assert.match(restore, /unsafe path/);
   assert.match(restore, /archive contains a link or special file/);
   assert.match(restore, /--no-same-owner --no-same-permissions/);
+});
+
+function runBackupStorageValidation(uploadRoot, privateRoot, maximumBytes = 1024 * 1024) {
+  const backup = fs.readFileSync(scripts[0], 'utf8');
+  const match = backup.match(/python3 - "\$UPLOAD_STORAGE_ROOT" "\$PRIVATE_DOCUMENT_STORAGE_ROOT" "\$BACKUP_MAX_UPLOAD_BYTES" <<'PY'\\n([\\s\\S]*?)\\nPY/);
+  assert.ok(match, 'The backup preflight Python block must exist.');
+  return spawnSync('python3', ['-c', match[1], uploadRoot, privateRoot, String(maximumBytes)], { encoding: 'utf8' });
+}
+
+test('backup preflight accepts valid upload files and UUID student documents', (t) => {
+  if (process.platform === 'win32') return t.skip('Production backup scripts run on Linux hosts.');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'preschool-backup-valid-'));
+  const uploads = path.join(base, 'uploads');
+  const privateDocs = path.join(base, 'private-documents');
+  fs.mkdirSync(path.join(uploads, 'gallery'), { recursive: true });
+  fs.mkdirSync(privateDocs);
+  fs.writeFileSync(path.join(uploads, 'gallery', 'class-photo.jpg'), 'photo');
+  fs.writeFileSync(path.join(privateDocs, crypto.randomUUID() + '.pdf'), '%PDF-1.7');
+  try {
+    const result = runBackupStorageValidation(uploads, privateDocs);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('backup preflight rejects invalid private document names, unsafe paths and oversized volumes', (t) => {
+  if (process.platform === 'win32') return t.skip('Production backup scripts run on Linux hosts.');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'preschool-backup-invalid-'));
+  const uploads = path.join(base, 'uploads');
+  const privateDocs = path.join(base, 'private-documents');
+  fs.mkdirSync(uploads);
+  fs.mkdirSync(privateDocs);
+  try {
+    fs.writeFileSync(path.join(privateDocs, 'not-a-uuid.pdf'), '%PDF-1.7');
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
+    fs.rmSync(path.join(privateDocs, 'not-a-uuid.pdf'));
+
+    fs.writeFileSync(path.join(uploads, 'back\\\\slash.jpg'), 'photo');
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
+    fs.rmSync(path.join(uploads, 'back\\\\slash.jpg'));
+
+    fs.writeFileSync(path.join(uploads, 'large.bin'), '0123456789');
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs, 4).status, 0);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('backup and restore keep MongoDB credentials out of command-line arguments', () => {
+  const backup = fs.readFileSync(scripts[0], 'utf8');
+  const restore = fs.readFileSync(scripts[1], 'utf8');
+  assert.match(backup, /mongodump.*--config/);
+  assert.match(restore, /mongorestore --config/);
+  assert.doesNotMatch(backup, /mongodump[^\\n]*--uri=/);
+  assert.doesNotMatch(restore, /mongorestore[^\\n]*--uri=/);
+  assert.match(backup, /sourceEndpointSha256/);
+  assert.match(restore, /target_endpoint_sha256 == source_endpoint_sha256/);
 });
 
 test('encrypted backups include MongoDB and both file-storage volumes', () => {
