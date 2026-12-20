@@ -14,7 +14,11 @@ set -euo pipefail
 [[ -f "$BACKUP_FILE" && -f "$BACKUP_AGE_IDENTITY_FILE" ]] || { echo "Backup file and age identity file must exist." >&2; exit 1; }
 [[ ! -L "$BACKUP_FILE" && ! -L "$BACKUP_AGE_IDENTITY_FILE" ]] || { echo "Backup and age identity inputs must not be symlinks." >&2; exit 1; }
 [[ -f "$BACKUP_FILE.sha256" && ! -L "$BACKUP_FILE.sha256" ]] || { echo "A non-symlink SHA-256 sidecar is required for restore." >&2; exit 1; }
-(cd "$(dirname "$BACKUP_FILE")" && sha256sum -c "$(basename "$BACKUP_FILE").sha256")
+EXPECTED_BACKUP_SHA256="$(awk 'NR == 1 { print $1 }' "$BACKUP_FILE.sha256")"
+[[ "$EXPECTED_BACKUP_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]] || { echo "Backup checksum sidecar is malformed." >&2; exit 1; }
+ACTUAL_BACKUP_SHA256="$(sha256sum "$BACKUP_FILE")"
+ACTUAL_BACKUP_SHA256="${ACTUAL_BACKUP_SHA256%% *}"
+[[ "$ACTUAL_BACKUP_SHA256" == "$EXPECTED_BACKUP_SHA256" ]] || { echo "Backup checksum verification failed." >&2; exit 1; }
 chmod 600 "$BACKUP_AGE_IDENTITY_FILE"
 [[ "$UPLOAD_STORAGE_ROOT" == /* && "$PRIVATE_DOCUMENT_STORAGE_ROOT" == /* ]] || { echo "Both restore storage roots must be absolute paths." >&2; exit 1; }
 [[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both target persistent volume roots must already exist." >&2; exit 1; }
