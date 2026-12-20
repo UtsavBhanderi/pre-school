@@ -100,6 +100,7 @@ async function resolveNotificationRecipients({ audience = 'all', standard = 'all
 
 async function createNotificationsForUsers({
   userIds = [],
+  emailDelivery = true,
   category,
   title,
   message,
@@ -146,7 +147,7 @@ async function createNotificationsForUsers({
     const insertedUserIds = insertedIndexes
       .filter((index) => Number.isInteger(index) && ids[index])
       .map((index) => ids[index]);
-    if (insertedUserIds.length) {
+    if (emailDelivery && insertedUserIds.length) {
       const [createdNotifications, users, preferences] = await Promise.all([
         Notification.find({ userId: { $in: insertedUserIds }, dedupeKey: key }).select('_id userId').lean(),
         User.find({ _id: { $in: insertedUserIds } }).select('_id email').lean(),
@@ -233,6 +234,35 @@ async function safelyNotifyAudience(options = {}) {
   }
 }
 
+async function resolveParentUserIdsForStudent(studentId) {
+  const student = await Student.findOne({
+    _id: studentId,
+    status: { $ne: 'withdrawn' },
+    $or: [{ organizationId: null }, { organizationId: { $exists: false } }],
+  }).select('_id').lean();
+  if (!student) return [];
+  const accounts = await ParentAccount.find({ studentIds: student._id }).select('userId').lean();
+  const accountIds = [...new Set(accounts.map((account) => String(account.userId)).filter(Boolean))];
+  if (!accountIds.length) return [];
+  const parents = await User.find({
+    _id: { $in: accountIds },
+    role: 'parent',
+    status: { $ne: 'suspended' },
+  }).select('_id').lean();
+  return parents.map((parent) => String(parent._id));
+}
+
+async function safelyNotifyStudentParents(studentId, options = {}) {
+  try {
+    const userIds = await resolveParentUserIdsForStudent(studentId);
+    if (!userIds.length) return { recipientCount: 0, createdCount: 0, emailQueuedCount: 0 };
+    return await createNotificationsForUsers({ ...options, userIds });
+  } catch (error) {
+    console.error('Unable to notify linked parent accounts:', error?.name || 'notification_parent_lookup_error');
+    return { recipientCount: 0, createdCount: 0, failed: true };
+  }
+}
+
 async function safelyNotifyUsers(options = {}) {
   try {
     return await createNotificationsForUsers(options);
@@ -250,4 +280,6 @@ module.exports = {
   notifyAudience,
   safelyNotifyAudience,
   safelyNotifyUsers,
+  resolveParentUserIdsForStudent,
+  safelyNotifyStudentParents,
 };
