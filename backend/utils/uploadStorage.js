@@ -105,7 +105,7 @@ async function checkDirectoryWritable(directory) {
     fs.promises.lstat(resolvedPath),
     fs.promises.realpath(resolvedPath),
   ]);
-  if (stat.isSymbolicLink() || !stat.isDirectory() || realPath !== resolvedPath) {
+  if (stat.isSymbolicLink() || !stat.isDirectory() || !sameStoragePath(realPath, resolvedPath)) {
     throw new Error('Storage path must not be a symlink or pass through a symlinked parent.');
   }
   await fs.promises.access(resolvedPath, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
