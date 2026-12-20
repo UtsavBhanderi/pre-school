@@ -21,16 +21,28 @@ ACTUAL_BACKUP_SHA256="${ACTUAL_BACKUP_SHA256%% *}"
 [[ "$ACTUAL_BACKUP_SHA256" == "$EXPECTED_BACKUP_SHA256" ]] || { echo "Backup checksum verification failed." >&2; exit 1; }
 chmod 600 "$BACKUP_AGE_IDENTITY_FILE"
 [[ "$UPLOAD_STORAGE_ROOT" == /* && "$PRIVATE_DOCUMENT_STORAGE_ROOT" == /* ]] || { echo "Both restore storage roots must be absolute paths." >&2; exit 1; }
-[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both target persistent volume roots must already exist." >&2; exit 1; }
-[[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Restore storage roots must not be symlinks." >&2; exit 1; }
+UPLOAD_STORAGE_ROOT="$(canonical_existing_directory "$UPLOAD_STORAGE_ROOT" "UPLOAD_STORAGE_ROOT")"
+PRIVATE_DOCUMENT_STORAGE_ROOT="$(canonical_existing_directory "$PRIVATE_DOCUMENT_STORAGE_ROOT" "PRIVATE_DOCUMENT_STORAGE_ROOT")"
 
 command -v age >/dev/null 2>&1 || { echo "age is required." >&2; exit 1; }
 command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
 command -v mongorestore >/dev/null 2>&1 || { echo "mongorestore is required (MongoDB Database Tools)." >&2; exit 1; }
 command -v rsync >/dev/null 2>&1 || { echo "rsync is required." >&2; exit 1; }
 
-UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
-PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
+canonical_existing_directory() {
+  local configured="$1"
+  local label="$2"
+  local canonical
+  [[ -d "$configured" ]] || { echo "$label must already exist." >&2; return 1; }
+  canonical="$(realpath -e "$configured")" || { echo "$label could not be resolved." >&2; return 1; }
+  local expected="${configured%/}"
+  if [[ "$canonical" != "$expected" || "$canonical" == "/" ]]; then
+    echo "$label must be a canonical, non-symlink directory path (including every parent directory)." >&2
+    return 1
+  fi
+  printf '%s' "$canonical"
+}
+
 [[ "$UPLOAD_STORAGE_ROOT" != "/" && "$PRIVATE_DOCUMENT_STORAGE_ROOT" != "/" ]] || { echo "A storage root cannot be the filesystem root." >&2; exit 1; }
 [[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
 case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside uploads." >&2; exit 1 ;; esac
