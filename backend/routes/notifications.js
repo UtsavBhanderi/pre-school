@@ -3,6 +3,9 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
+const NotificationDelivery = require('../models/NotificationDelivery');
+const NotificationPreference = require('../models/NotificationPreference');
+const { isNotificationEmailEnabled, getSmtpConfiguration } = require('../utils/notificationEmail');
 
 const router = express.Router();
 
@@ -20,6 +23,106 @@ function serializeNotification(item) {
     readAt: item.readAt || null,
   };
 }
+
+
+router.get('/preferences', async (req, res) => {
+  try {
+    const preference = await NotificationPreference.findOne({ userId: req.user._id }).lean();
+    return res.json({
+      emailEnabled: preference?.emailEnabled !== false,
+      emailAvailable: isNotificationEmailEnabled() && getSmtpConfiguration().configured,
+    });
+  } catch (error) {
+    console.error('Unable to load notification preferences:', error?.name || 'notification_preferences_error');
+    return res.status(503).json({ message: 'Notification preferences could not be loaded.' });
+  }
+});
+
+router.patch('/preferences', async (req, res) => {
+  if (typeof req.body?.emailEnabled !== 'boolean') {
+    return res.status(400).json({ message: 'Choose whether email notifications should be enabled.' });
+  }
+  try {
+    const preference = await NotificationPreference.findOneAndUpdate(
+      { userId: req.user._id },
+      { $set: { emailEnabled: req.body.emailEnabled }, $setOnInsert: { userId: req.user._id } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    ).lean();
+    return res.json({
+      message: 'Notification preferences saved.',
+      emailEnabled: preference.emailEnabled !== false,
+      emailAvailable: isNotificationEmailEnabled() && getSmtpConfiguration().configured,
+    });
+  } catch (error) {
+    console.error('Unable to save notification preferences:', error?.name || 'notification_preferences_save_error');
+    return res.status(503).json({ message: 'Notification preferences could not be saved.' });
+  }
+});
+
+router.get('/deliveries', async (req, res) => {
+  if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can view delivery status.' });
+  try {
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isInteger(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 50;
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [counts, deliveries] = await Promise.all([
+      NotificationDelivery.aggregate([
+        { $match: { createdAt: { $gte: since } } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      NotificationDelivery.find({ createdAt: { $gte: since } })
+        .sort({ createdAt: -1 }).limit(limit)
+        .populate({ path: 'userId', select: 'username email' }).lean(),
+    ]);
+    const summary = { pending: 0, processing: 0, sent: 0, failed: 0, skipped: 0 };
+    counts.forEach((item) => { if (Object.prototype.hasOwnProperty.call(summary, item._id)) summary[item._id] = item.count; });
+    return res.json({
+      summary,
+      deliveries: deliveries.map((item) => ({
+        id: String(item._id),
+        channel: item.channel,
+        status: item.status,
+        subject: item.subject,
+        recipient: item.recipient,
+        username: item.userId?.username || 'User account',
+        attempts: item.attempts,
+        retries: item.retries,
+        sentAt: item.sentAt,
+        createdAt: item.createdAt,
+        lastError: item.lastError || '',
+      })),
+    });
+  } catch (error) {
+    console.error('Unable to load notification delivery status:', error?.name || 'notification_delivery_list_error');
+    return res.status(503).json({ message: 'Notification delivery status could not be loaded.' });
+  }
+});
+
+router.patch('/deliveries/:id/retry', async (req, res) => {
+  if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can retry email deliveries.' });
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid delivery record.' });
+  try {
+    const delivery = await NotificationDelivery.findOneAndUpdate({
+      _id: req.params.id,
+      channel: 'email',
+      status: { $in: ['failed', 'skipped'] },
+    }, {
+      $set: {
+        status: 'pending',
+        attempts: 0,
+        nextAttemptAt: new Date(),
+        lockedAt: null,
+        lastError: '',
+      },
+      $inc: { retries: 1 },
+    }, { new: true, runValidators: true });
+    if (!delivery) return res.status(404).json({ message: 'No failed email delivery was found to retry.' });
+    return res.json({ message: 'Email delivery queued for retry.' });
+  } catch (error) {
+    console.error('Unable to retry notification delivery:', error?.name || 'notification_delivery_retry_error');
+    return res.status(503).json({ message: 'Email delivery could not be retried.' });
+  }
+});
 
 router.get('/', async (req, res) => {
   try {
