@@ -1,0 +1,116 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const UPLOAD_DIRECTORIES = Object.freeze(['students', 'teachers', 'gallery', 'pdf', 'video']);
+const DOCUMENT_DIRECTORY = 'student-documents';
+
+function resolveConfiguredDirectory(value, fallback, name) {
+  const configured = String(value || '').trim();
+  if (!configured) return path.resolve(fallback);
+  if (!path.isAbsolute(configured)) {
+    if (String(process.env.NODE_ENV || '').trim() === 'production') {
+      throw new Error(name + ' must be an absolute path in production.');
+    }
+    return path.resolve(process.cwd(), configured);
+  }
+  return path.resolve(configured);
+}
+
+function getUploadStorageRoot(env = process.env) {
+  return resolveConfiguredDirectory(
+    env.UPLOAD_STORAGE_ROOT,
+    path.resolve(__dirname, '../uploads'),
+    'UPLOAD_STORAGE_ROOT',
+  );
+}
+
+function getUploadDirectory(type, env = process.env) {
+  if (!UPLOAD_DIRECTORIES.includes(type)) {
+    throw new TypeError('Unsupported managed upload directory.');
+  }
+  return path.join(getUploadStorageRoot(env), type);
+}
+
+function getStudentDocumentStorageRoot(env = process.env) {
+  return resolveConfiguredDirectory(
+    env.PRIVATE_DOCUMENT_STORAGE_ROOT,
+    path.resolve(__dirname, '../private-files/student-documents'),
+    'PRIVATE_DOCUMENT_STORAGE_ROOT',
+  );
+}
+
+function ensureDirectory(directory, mode) {
+  fs.mkdirSync(directory, { recursive: true, mode });
+  try {
+    fs.chmodSync(directory, mode);
+  } catch (error) {
+    if (process.platform !== 'win32') throw error;
+  }
+}
+
+function ensureUploadDirectoriesSync(env = process.env) {
+  const root = getUploadStorageRoot(env);
+  ensureDirectory(root, 0o750);
+  for (const type of UPLOAD_DIRECTORIES) ensureDirectory(getUploadDirectory(type, env), 0o750);
+  const documentRoot = getStudentDocumentStorageRoot(env);
+  if (documentRoot === root || documentRoot.startsWith(root + path.sep)) {
+    throw new Error('PRIVATE_DOCUMENT_STORAGE_ROOT must be outside UPLOAD_STORAGE_ROOT.');
+  }
+  ensureDirectory(documentRoot, 0o700);
+  return { uploadRoot: root, privateDocumentRoot: documentRoot };
+}
+
+async function checkDirectoryWritable(directory) {
+  const stat = await fs.promises.stat(directory);
+  if (!stat.isDirectory()) throw new Error('Storage path is not a directory.');
+  await fs.promises.access(directory, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+
+  const probePath = path.join(directory, '.preschool-storage-check-' + crypto.randomUUID());
+  let handle;
+  try {
+    handle = await fs.promises.open(probePath, 'wx', 0o600);
+    await handle.writeFile('storage-ready');
+    await handle.close();
+    handle = null;
+  } finally {
+    if (handle) await handle.close().catch(() => {});
+    await fs.promises.unlink(probePath).catch(() => {});
+  }
+}
+
+async function checkUploadStorage(env = process.env) {
+  const { uploadRoot, privateDocumentRoot } = ensureUploadDirectoriesSync(env);
+  const checks = [
+    ...UPLOAD_DIRECTORIES.map((type) => ({ name: type, directory: getUploadDirectory(type, env), private: true })),
+    { name: DOCUMENT_DIRECTORY, directory: privateDocumentRoot, private: true },
+  ];
+  const results = await Promise.all(checks.map(async (item) => {
+    try {
+      await checkDirectoryWritable(item.directory);
+      return { name: item.name, writable: true, private: item.private };
+    } catch (error) {
+      return { name: item.name, writable: false, private: item.private, reason: error?.code || error?.name || 'storage_error' };
+    }
+  }));
+  const ready = results.every((item) => item.writable);
+  return {
+    ready,
+    uploadRoot,
+    privateDocumentRoot,
+    directories: results.map(({ name, writable, private: isPrivate, reason }) => ({
+      name, writable, private: isPrivate, ...(reason ? { reason } : {}),
+    })),
+  };
+}
+
+module.exports = {
+  UPLOAD_DIRECTORIES,
+  getUploadStorageRoot,
+  getUploadDirectory,
+  getStudentDocumentStorageRoot,
+  ensureUploadDirectoriesSync,
+  checkUploadStorage,
+};
