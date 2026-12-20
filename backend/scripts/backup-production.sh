@@ -29,6 +29,10 @@ esac
 mkdir -p "$BACKUP_OUTPUT_DIR"
 chmod 700 "$BACKUP_OUTPUT_DIR"
 BACKUP_OUTPUT_DIR="$(realpath "$BACKUP_OUTPUT_DIR")"
+case "$BACKUP_OUTPUT_DIR/" in
+  "$UPLOAD_STORAGE_ROOT/"*) echo "Backup output must be outside the live uploads volume." >&2; exit 1 ;;
+  "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Backup output must be outside the private documents volume." >&2; exit 1 ;;
+esac
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
