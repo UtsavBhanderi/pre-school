@@ -2,7 +2,7 @@
 title: "Pre-School Management System"
 subtitle: "Project Features and Technical Overview"
 author: "Project Documentation"
-date: "11 October 2026"
+date: "20 December 2026"
 output:
   html_document:
     toc: true
@@ -19,16 +19,17 @@ This document describes functionality visible in the current source code. It is 
 
 # Key Features
 
-## 1. Login, Authentication, and Role-Based Screens
+## 1. Sign-in, Authentication, and Role-Based Workspaces
 
-- User registration and login endpoints are available.
-- Passwords are hashed using bcrypt before storage and checked during login.
-- Successful login issues a JSON Web Token (JWT); the token is configured to expire after one hour.
-- The frontend stores the token in local storage and requests the current user's information from the authenticated profile endpoint.
-- Frontend route guards restrict the administration dashboard to the admin role and the teacher dashboard to the teacher role.
-- A logout action clears the saved token and current-user state.
+- The active release is for one preschool and one school-wide dataset.
+- The first administrator is created using the one-time bootstrap settings. Administrators create teacher login accounts from **User access**, linking each login to the correct teacher profile and class.
+- Teachers sign in with their email and password. Teacher invitations, email verification and OTP activation are not part of this release.
+- Parents do not register or need an invitation. They use the shared parent portal link and sign in with a child's GR/admission number (or the saved parent email) plus the parent mobile number stored in the student record.
+- Passwords are hashed with bcrypt. Authenticated API requests use short-lived JWTs, and account status/password changes can revoke earlier sessions.
+- The frontend provides separate administrator, teacher and parent workspaces. Server-side authentication, role checks, teacher class scoping and linked-child checks protect the corresponding API operations.
+- Password recovery uses the configured SMTP service. Keep SMTP credentials and all application secrets in the backend environment or hosting secret manager.
 
-**Current scope note:** The user model permits teacher, admin, and student roles, but the visible route configuration provides dashboard routes for administrators and teachers only. Several backend CRUD routes do not visibly apply authentication middleware, so frontend route guards alone should not be treated as complete API authorization.
+**Release boundary:** Organization registration, branch switching, SaaS invitations and multi-school workspaces are intentionally unavailable. Do not enable parked SaaS routes or migrate tenant records as part of the single-school release.
 
 ## 2. Student Registration and Student Records
 
@@ -86,7 +87,7 @@ The fee-management screen supports fee records, payment entries, and administrat
 - Backend endpoints calculate fee collection aggregates, including date-based and monthly collection summaries.
 - The fee update code contains an email-notification workflow that uses environment-based Gmail credentials and an HTML template.
 
-**Important implementation note:** The fee values in the frontend fee form differ from the fee values defined in the backend student model's automatic fee-record creation logic. These two schedules should be reconciled before financial totals are relied on. The code also contains an SMS automation helper, but the SMS calls visible in the fee-update workflow are commented out; automatic SMS delivery should not be assumed to be active.
+**Financial-history controls:** The class fee schedule has one backend source of truth in `backend/config/standardFees.js`. Student fee initialization and the fee form's standard-fee endpoint use that schedule. Payment entries are validated server-side, existing receipts cannot be edited or removed through normal fee updates, and paid fee records cannot be deleted. The application does not send SMS notifications; do not assume SMS delivery is available.
 
 ## 6. Academic Reports, Marks, and Report Cards
 
@@ -103,17 +104,16 @@ The academic-report module allows administrators to create and maintain report d
 
 ## 7. Subject Configuration
 
-The backend includes subject endpoints that retrieve subjects by standard and create subject records. This supports showing the appropriate subject list when entering marks for a class.
+Administrators configure the subject list for each class before marks are entered. The API, Mongoose model and admin form enforce **1 to 10 subjects per class** so report cards stay within the supported one-page A4 print layout. Once marks have been saved, the subject list is locked to preserve historical report data.
 
 ## 8. School Calendar and Events
 
 The calendar screen uses FullCalendar with day-grid, time-grid, and interaction support.
 
-- Events can be viewed on a calendar.
-- Selecting a date opens a form for a new event.
-- Existing events can be opened for editing.
-- Event data includes a title, start/end dates, and display color.
-- Events can be created, updated, and deleted through the backend and stored in MongoDB.
+- Administrators can create, edit and delete events, including title, description, date/time, location and all-day settings.
+- Administrators can choose the intended audience and target selected classes/standards.
+- Administrators can see and manage the full school calendar.
+- Teachers and parents receive only the events intended for their role and class/family scope.
 
 ## 9. Student and Teacher Birthday Lists
 
@@ -152,7 +152,7 @@ The gallery dashboard supports management of school photos.
 
 Teachers can submit daily work reports through the teacher dashboard.
 
-A report can record time-in, time-out, subject, standard, branch, a written description of the day's work, and total students. The authenticated report endpoint associates submitted reports with the logged-in user; teachers can retrieve their own reports. A separate listing endpoint supplies work reports to the administrative view.
+A teacher submits the daily report from the teacher workspace with time-in, time-out, subject/activity, assigned class, student count and a written description of the day's work. The backend assigns the school-local date from `SCHOOL_TIME_ZONE`. Teachers can view their own submissions; administrators can review the school's reports and filter them by date, teacher, class and activity. This single-school workflow does not use branch selection or the separate organization-workspace approval process.
 
 ## 14. Student Profile Documents
 
@@ -200,7 +200,7 @@ Key backend libraries and mechanisms include:
 - Mongoose models for application data.
 - JWT authentication and bcrypt password hashing.
 - Multer for photo, PDF, and video uploads.
-- Express static routes for serving uploaded files.
+- Authorized media routes for private student documents, gallery photos, PDFs and videos; the uploads directory must not be exposed as an unrestricted public static folder.
 - Nodemailer for email sending.
 - Puppeteer-based browser automation code for an SMS helper.
 - A DOCX document-generation module.
@@ -252,22 +252,24 @@ Key backend libraries and mechanisms include:
 2. The overview aggregates amounts by standard/time period.
 3. Administrators can inspect date-specific collections and student-level details.
 
-# Configuration and Readiness Notes
+# Configuration and Production Readiness
 
-The following items should be reviewed before deployment or before treating this as a production-ready system.
+The codebase now has a single-school configuration path, centralized API URL configuration, server-side authentication and authorization, shared fee-schedule logic, protected media delivery, input validation and a regression-test suite. GitHub Actions checks backend syntax and unit tests, single-school MongoDB integration workflows, frontend dependency advisories and production builds, plus Playwright browser smoke tests.
 
-1. **API base URL:** Several frontend components use a hard-coded localhost API address. Configure the API base URL through environment-specific configuration so a deployed frontend calls the deployed backend.
-2. **Backend authorization:** The frontend protects dashboard routes, but role checks should also be enforced on every sensitive backend endpoint. In the visible source, some route groups do not apply authentication middleware consistently.
-3. **Fee schedule consistency:** Reconcile class-based fee values in the frontend and backend to prevent student fee records and collection views from disagreeing.
-4. **Uploads and persistence:** Ensure the student, teacher, gallery, PDF, and video upload directories exist, are writable, and are backed up. Confirm uploaded files are persisted correctly in the hosting environment.
-5. **Email setup:** Configure EMAIL_USER and EMAIL_PASS securely and verify that the expected HTML email template is available before relying on fee email alerts.
-6. **SMS dependency:** The SMS helper uses browser automation and a machine-specific Chrome executable path. The current update workflow has SMS calls commented out, so this needs deliberate configuration and testing if SMS is required.
-7. **Input validation and errors:** Add consistent server-side field validation, upload type/size limits, and predictable API error responses across the modules.
-8. **Credential and deletion controls:** Do not rely on client-side prompts or hidden UI controls as security boundaries. Enforce permissions on the server and store secrets only in environment variables.
-9. **End-to-end testing:** Test admission, automatic fee initialization, fee updates, attendance validation, mark calculations, report exports, file uploads, and role-restricted access with representative records before production use.
+The following are **deployment and school-acceptance tasks**, not items that can be verified from the repository alone:
+
+1. **Environment and domains:** Set `VITE_API_BASE_URL` where the frontend and API use separate origins. Configure the production HTTPS origins, MongoDB URI, unique JWT/media secrets, school name and school timezone.
+2. **Proxy and rate limits:** Set the exact trusted reverse-proxy hop count and configure distributed login/parent-access rate limits at the CDN, WAF or API gateway. The in-process limiter is not shared across multiple backend replicas.
+3. **Email:** Configure SMTP and test password-recovery email delivery with a real mailbox.
+4. **Persistent storage:** Mount the uploads and private student-document directories on persistent storage. Test authorized upload, view and download operations after a deployment restart.
+5. **Backup and restore:** Create off-host database, private-document and general-upload backups, then rehearse restoring them into an isolated staging environment.
+6. **School acceptance:** Verify fees, payment history, receipts, report cards, parent linking, calendar audiences and role access against synthetic school records before importing live data.
+7. **Mobile devices:** Run the browser suite at its supported phone widths and complete real Android/iPhone device checks. Automated viewport checks do not replace physical-device testing.
+8. **Parent sign-in limitation:** Parent activation matches the GR/admission number (or saved parent email) and stored parent mobile number. It does not prove current possession of that phone because this release does not send SMS OTP codes. The school must accept that limitation before sharing the parent link.
+9. **Release boundary:** Keep SaaS registration, organization invitations and branch/tenant workflows disabled in this single-school release.
 
 # Project Scope Summary
 
-The current source describes a preschool administration system covering the core operational areas of student and teacher records, attendance, fee tracking, assessment/report cards, calendar events, birthdays, learning materials, gallery content, and teacher work reporting. The React frontend presents role-specific administrative screens, while the Express/MongoDB backend supplies data and file-management endpoints.
+The current release is a **single-preschool management application** covering student and teacher records, attendance, fee tracking, assessment/report cards, calendar events, birthdays, learning resources, gallery content, teacher work reports and family communication. The React frontend provides separate administrator, teacher and parent workspaces; the Express/MongoDB backend enforces access rules and stores school data.
 
-The most important next step for a reliable deployment is to standardize configuration, reconcile fee schedules, and apply consistent server-side authorization and validation across the APIs.
+Production readiness still depends on deployment configuration, email delivery, persistent media storage, tested backups/restores, physical-device checks and the school's acceptance of the documented parent sign-in model. Multi-tenant SaaS remains a separate future phase.
