@@ -3,11 +3,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  isValidEmailAddress,
   isNotificationEmailEnabled,
   getSmtpConfiguration,
   buildNotificationEmail,
   sendNotificationEmail,
 } = require('../utils/notificationEmail');
+
+test('notification recipient validation accepts real addresses and rejects malformed values', () => {
+  assert.equal(isValidEmailAddress('parent@example.com'), true);
+  assert.equal(isValidEmailAddress(' family.name+school@example.co.in '), true);
+  assert.equal(isValidEmailAddress('missing-at-sign.example.com'), false);
+  assert.equal(isValidEmailAddress('missing-domain@'), false);
+  assert.equal(isValidEmailAddress('missing-dot@example'), false);
+  assert.equal(isValidEmailAddress(''), false);
+});
 
 test('notification email is explicitly disabled unless the school enables it', () => {
   assert.equal(isNotificationEmailEnabled({}), false);
