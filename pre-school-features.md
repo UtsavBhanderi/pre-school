@@ -148,17 +148,31 @@ The gallery dashboard supports management of school photos.
 - The backend provides an endpoint to update an individual photo's sequence, supporting ordering of gallery items.
 - Uploaded gallery images are stored in backend media storage and delivered through authorized media routes.
 
-## 13. Teacher Daily Work Reports
+## 13. Unified Notifications and Delivery Tracking
+
+The application provides a shared notification inbox in administrator, teacher and parent workspaces.
+
+- The inbox displays recent notifications with unread counts, read/unread state, archive/dismiss actions and safe links back to the relevant portal screen.
+- Notifications are generated for school notices and messages, homework assignments and responses, polls, parent complaints and school replies, attendance absences, fee payments, report-card publication, calendar event changes/cancellations and teacher daily-work submissions.
+- Recipient resolution is performed on the backend. Parent notifications are limited to active children linked to the authenticated parent account and selected class; teacher alerts follow assigned-class links; administrator-only alerts remain with school administrators.
+- Each user has an email preference. Email deliveries are queued persistently, tracked by status, retried with bounded backoff and rechecked against the latest email preference before sending.
+- Administrators can inspect recent email delivery attempts and retry eligible failures. Email addresses are masked in the delivery-history screen.
+- An administrator can send a test email to the administrator account to verify SMTP without enabling automatic notification emails.
+- Permission-based browser desktop alerts are shown while the portal is running in a supported browser. They are not background Web Push delivery after the browser/device is closed.
+- WhatsApp and SMS gateways are not integrated in this release. They require a school-selected provider account, credentials and applicable sender/template approvals.
+
+The backend email worker starts with the application and processes the persistent queue. Keep NOTIFICATION_EMAIL_ENABLED=false until SMTP has been verified. Set it to true only after the school approves automatic email delivery. Each user can opt out of email without disabling their in-app inbox.
+## 14. Teacher Daily Work Reports
 
 Teachers can submit daily work reports through the teacher dashboard.
 
 A teacher submits the daily report from the teacher workspace with time-in, time-out, subject/activity, assigned class, student count and a written description of the day's work. The backend assigns the school-local date from `SCHOOL_TIME_ZONE`. Teachers can view their own submissions; administrators can review the school's reports and filter them by date, teacher, class and activity. This single-school workflow does not use branch selection or the separate organization-workspace approval process.
 
-## 14. Student Profile Documents
+## 15. Student Profile Documents
 
 The backend includes a document-generation route for producing a DOCX report for a selected student and report. This connects student/report data with a downloadable document workflow. The frontend also contains a DOCX template file in its public assets.
 
-## 15. Administration Dashboard and Navigation
+## 16. Administration Dashboard and Navigation
 
 The administration layout provides navigation to the major operational modules, including:
 
