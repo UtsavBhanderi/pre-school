@@ -686,6 +686,10 @@ test('single-school parent engagement supports homework, private messages and po
     assert.ok(deliveryAdminView.data.summary.skipped > 0);
     const parentDeliveryDenied = await api('/api/notifications/deliveries', { token: parentToken });
     assert.equal(parentDeliveryDenied.status, 403);
+    const adminSmtpTest = await api('/api/notifications/test-email', { token: adminToken, method: 'POST' });
+    assert.equal(adminSmtpTest.status, 409);
+    const parentSmtpTest = await api('/api/notifications/test-email', { token: parentToken, method: 'POST' });
+    assert.equal(parentSmtpTest.status, 403);
     const homeworkAlert = parentInbox.data.notifications.find((item) => item.sourceId === homeworkId && item.category === 'homework');
     assert.ok(homeworkAlert);
     const crossAccountRead = await api('/api/notifications/' + adminInbox.data.notifications[0].id + '/read', { token: parentToken, method: 'PATCH' });
