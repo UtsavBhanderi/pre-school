@@ -15,9 +15,10 @@ command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
 command -v age >/dev/null 2>&1 || { echo "age is required for encrypted backups." >&2; exit 1; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required." >&2; exit 1; }
 
+[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both persistent storage roots must already exist." >&2; exit 1; }
+[[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Persistent storage roots must not be symlinks." >&2; exit 1; }
 UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
 PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
-[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Both persistent storage roots must already exist." >&2; exit 1; }
 [[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
 case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
   "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside the uploads volume." >&2; exit 1 ;;
@@ -26,9 +27,15 @@ case "$UPLOAD_STORAGE_ROOT/" in
   "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside the private documents volume." >&2; exit 1 ;;
 esac
 
+if find "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l -print -quit | grep -q .; then
+  echo "Backup stopped because a storage volume contains a symbolic link. Review and remove or migrate links before backing up." >&2
+  exit 1
+fi
+
 mkdir -p "$BACKUP_OUTPUT_DIR"
-chmod 700 "$BACKUP_OUTPUT_DIR"
+[[ ! -L "$BACKUP_OUTPUT_DIR" ]] || { echo "Backup output directory must not be a symlink." >&2; exit 1; }
 BACKUP_OUTPUT_DIR="$(realpath "$BACKUP_OUTPUT_DIR")"
+chmod 700 "$BACKUP_OUTPUT_DIR"
 case "$BACKUP_OUTPUT_DIR/" in
   "$UPLOAD_STORAGE_ROOT/"*) echo "Backup output must be outside the live uploads volume." >&2; exit 1 ;;
   "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Backup output must be outside the private documents volume." >&2; exit 1 ;;
