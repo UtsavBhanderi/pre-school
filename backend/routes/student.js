@@ -211,6 +211,11 @@ router.put('/:id', upload.fields([
       });
     }
 
+    // Even unchanged class values are omitted from this profile update. This
+    // prevents an older form submission from reverting a concurrent promotion.
+    delete updatedStudent.standard;
+    delete updatedStudent.batchYear;
+
     const student = await Student.findByIdAndUpdate(
       req.params.id,
       { $set: updatedStudent },
