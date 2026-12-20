@@ -95,6 +95,26 @@ test('production startup requires pre-mounted volume roots and readiness never c
   }
 });
 
+test('storage roots cannot be reached through symlinked parent directories', async (t) => {
+  if (process.platform === 'win32') return t.skip('Symlink permission varies across Windows runners.');
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'school-storage-parent-link-'));
+  const realParent = path.join(base, 'real-parent');
+  const aliasParent = path.join(base, 'alias-parent');
+  const uploadRoot = path.join(aliasParent, 'uploads');
+  const privateRoot = path.join(base, 'private-documents');
+  try {
+    await fs.mkdir(realParent, { recursive: true });
+    await fs.symlink(realParent, aliasParent, 'dir');
+    assert.throws(() => ensureUploadDirectoriesSync({
+      NODE_ENV: 'test',
+      UPLOAD_STORAGE_ROOT: uploadRoot,
+      PRIVATE_DOCUMENT_STORAGE_ROOT: privateRoot,
+    }), /symlinked parent/);
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
 test('production storage configuration rejects relative and overlapping directories', () => {
   assert.throws(
     () => getUploadStorageRoot({ NODE_ENV: 'production', UPLOAD_STORAGE_ROOT: 'uploads' }),
