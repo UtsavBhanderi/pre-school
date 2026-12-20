@@ -14,7 +14,8 @@
     "migration:media-verify": "node legacyMediaVerification.js",
     "subscription:manage": "node scripts/manageSaasSubscription.js",
     "backup:production": "node scripts/runProductionStorageCommand.js backup",
-    "restore:production": "node scripts/runProductionStorageCommand.js restore"
+    "restore:production": "node scripts/runProductionStorageCommand.js restore",
+    "storage:migrate": "node scripts/runProductionStorageCommand.js migrate"
   },
   "keywords": [],
   "author": "",
