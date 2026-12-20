@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${MONGO_URI:?Set MONGO_URI to the target database for this restore.}"
+: "${UPLOAD_STORAGE_ROOT:?Set UPLOAD_STORAGE_ROOT to the persistent upload volume.}"
+: "${PRIVATE_DOCUMENT_STORAGE_ROOT:?Set PRIVATE_DOCUMENT_STORAGE_ROOT to the private document volume.}"
+: "${BACKUP_AGE_IDENTITY_FILE:?Set BACKUP_AGE_IDENTITY_FILE to the age private identity file.}"
+: "${BACKUP_FILE:?Set BACKUP_FILE to the encrypted pre-school backup file.}"
+: "${RESTORE_CONFIRM:?Set RESTORE_CONFIRM=YES to confirm that this restore is intentional.}"
+: "${RESTORE_DROP_DATABASE:?Set RESTORE_DROP_DATABASE=YES to replace the target database.}"
+
+[[ "$RESTORE_CONFIRM" == "YES" ]] || { echo "Restore not confirmed. Set RESTORE_CONFIRM=YES." >&2; exit 1; }
+[[ "$RESTORE_DROP_DATABASE" == "YES" ]] || { echo "Full restore requires RESTORE_DROP_DATABASE=YES. The selected MongoDB database will be replaced." >&2; exit 1; }
+[[ -f "$BACKUP_FILE" && -f "$BACKUP_AGE_IDENTITY_FILE" ]] || { echo "Backup file and age identity file must exist." >&2; exit 1; }
+
+command -v age >/dev/null 2>&1 || { echo "age is required." >&2; exit 1; }
+command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
+command -v mongorestore >/dev/null 2>&1 || { echo "mongorestore is required (MongoDB Database Tools)." >&2; exit 1; }
+command -v rsync >/dev/null 2>&1 || { echo "rsync is required." >&2; exit 1; }
+
+mkdir -p "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
+PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
+[[ "$UPLOAD_STORAGE_ROOT" != "/" && "$PRIVATE_DOCUMENT_STORAGE_ROOT" != "/" ]] || { echo "A storage root cannot be the filesystem root." >&2; exit 1; }
+[[ "$UPLOAD_STORAGE_ROOT" != "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Upload and private document roots must be separate." >&2; exit 1; }
+case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside uploads." >&2; exit 1 ;; esac
+case "$UPLOAD_STORAGE_ROOT/" in "$PRIVATE_DOCUMENT_STORAGE_ROOT/"*) echo "Uploads cannot be nested inside private documents." >&2; exit 1 ;; esac
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+mkdir -p "$TMP_DIR/restore"
+
+age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$TMP_DIR/backup.tar.gz" "$BACKUP_FILE"
+tar -xzf "$TMP_DIR/backup.tar.gz" -C "$TMP_DIR/restore"
+
+[[ -s "$TMP_DIR/restore/mongo.archive.gz" ]] || { echo "Backup does not contain a MongoDB archive." >&2; exit 1; }
+[[ -d "$TMP_DIR/restore/uploads" && -d "$TMP_DIR/restore/private-documents" ]] || { echo "Backup does not contain both file-storage volumes." >&2; exit 1; }
+
+echo "Restoring MongoDB. The target database will be dropped and recreated from the backup."
+mongorestore --uri="$MONGO_URI" --archive="$TMP_DIR/restore/mongo.archive.gz" --gzip --drop
+
+# --delete is intentional: the restored file volumes must match the same
+# point-in-time snapshot as the database records.
+rsync -a --delete "$TMP_DIR/restore/uploads/" "$UPLOAD_STORAGE_ROOT/"
+rsync -a --delete "$TMP_DIR/restore/private-documents/" "$PRIVATE_DOCUMENT_STORAGE_ROOT/"
+chmod 700 "$PRIVATE_DOCUMENT_STORAGE_ROOT"
+
+echo "Restore completed. Verify /api/ready and test student photos, private documents, PDFs and videos before reopening the school portal."
