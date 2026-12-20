@@ -18,6 +18,11 @@ SOURCE_PRIVATE_ROOT="${LEGACY_PRIVATE_DOCUMENT_STORAGE_ROOT:-$BACKEND_ROOT/priva
 [[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Target volume roots must not be symlinks." >&2; exit 1; }
 UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
 PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
+FIRST_TARGET_SYMLINK="$(find "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l -print -quit)"
+if [[ -n "$FIRST_TARGET_SYMLINK" ]]; then
+  echo "Migration stopped because a target volume already contains a symbolic link: $FIRST_TARGET_SYMLINK" >&2
+  exit 1
+fi
 
 case "$PRIVATE_DOCUMENT_STORAGE_ROOT/" in
   "$UPLOAD_STORAGE_ROOT/"*) echo "Private documents cannot be nested inside uploads." >&2; exit 1 ;;
