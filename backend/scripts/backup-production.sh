@@ -145,19 +145,32 @@ try:
             raise ValueError('unsafe path in persistent storage')
         return relative
 
+    allowed_upload_directories = {
+        'students', 'teachers', 'gallery', 'pdf', 'video',
+    }
+    allowed_extensions = {
+        'students': {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+        'teachers': {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+        'gallery': {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+        'pdf': {'.pdf'},
+        'video': {'.mp4', '.webm', '.mov', '.m4v', '.ogv'},
+    }
     upload_bytes = 0
-    for current, directories, filenames in os.walk(uploads_root, topdown=True, followlinks=False):
-        for name in list(directories):
-            candidate = os.path.join(current, name)
-            if os.path.islink(candidate) or not os.path.isdir(candidate):
-                raise ValueError('symlink or special directory in upload storage')
-            safe_relative(uploads_root, candidate)
-        for name in filenames:
-            candidate = os.path.join(current, name)
-            if os.path.islink(candidate) or not os.path.isfile(candidate):
-                raise ValueError('symlink or special file in upload storage')
-            safe_relative(uploads_root, candidate)
-            file_stat = os.stat(candidate, follow_symlinks=False)
+    for directory_entry in os.scandir(uploads_root):
+        if directory_entry.is_symlink() or not directory_entry.is_dir(follow_symlinks=False):
+            raise ValueError('uploads root contains an unexpected file or symlink')
+        category = directory_entry.name
+        if category not in allowed_upload_directories:
+            raise ValueError('unexpected directory in uploads root: ' + category)
+        for entry in os.scandir(directory_entry.path):
+            if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+                raise ValueError('managed upload folders must contain only regular files')
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,239}', entry.name):
+                raise ValueError('unsafe managed upload filename')
+            extension = os.path.splitext(entry.name)[1].lower()
+            if extension not in allowed_extensions[category]:
+                raise ValueError('unsupported file extension in uploads/' + category)
+            file_stat = entry.stat(follow_symlinks=False)
             if file_stat.st_nlink > 1:
                 raise ValueError('hard-linked file in upload storage')
             if file_stat.st_size < 0:
@@ -165,7 +178,6 @@ try:
             upload_bytes += file_stat.st_size
             if upload_bytes > max_upload_bytes:
                 raise ValueError('upload storage exceeds BACKUP_MAX_UPLOAD_BYTES')
-
     document_pattern = re.compile(
         r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(pdf|jpg|jpeg|png|webp)',
         re.I,
