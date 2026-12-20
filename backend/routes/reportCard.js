@@ -6,6 +6,7 @@ const ReportCard = require('../models/ReportCard');
 const Student = require('../models/Student');
 const Subject = require('../models/Subject');
 const { validateReportTemplate } = require('../utils/reportTemplateValidation');
+const { safelyNotifyAudience } = require('../utils/notifications');
 
 const router = express.Router();
 
@@ -98,6 +99,17 @@ router.post('/:id/publish', async (req, res) => {
     report.publishedAt = new Date();
     report.publishedBy = req.user?._id || null;
     await report.save();
+    await safelyNotifyAudience({
+      audience: 'parents',
+      standard: report.standard,
+      category: 'report_card',
+      title: 'Report card published: ' + report.reportName,
+      message: 'Your child’s ' + report.reportName + ' is now available in the parent portal.',
+      href: '/parent-portal',
+      priority: 'important',
+      sourceType: 'published-report-card',
+      sourceId: String(report._id) + ':' + report.publishedAt.getTime(),
+    });
     return res.json({ message: 'Report published to linked parents.', report: { _id: String(report._id), publishedAt: report.publishedAt } });
   } catch (error) {
     console.error('Unable to publish report template:', error?.name || 'database_error');
