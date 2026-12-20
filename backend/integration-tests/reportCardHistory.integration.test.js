@@ -58,7 +58,7 @@ test('report templates preserve saved student marks and historical grading scale
     const response = await fetch(new URL(pathname, 'http://127.0.0.1:' + server.address().port), {
       method,
       headers: {
-        'x-auth-token': token,
+        'x-auth-token': adminToken,
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -117,7 +117,7 @@ test('report templates preserve saved student marks and historical grading scale
 
     const invalid = await fetch(
       new URL('/api/docx/generate-docx/not-an-id/' + historicalReport._id, 'http://127.0.0.1:' + server.address().port),
-      { headers: { 'x-auth-token': token } },
+      { headers: { 'x-auth-token': adminToken } },
     );
     assert.equal(invalid.status, 400);
 
@@ -129,7 +129,7 @@ test('report templates preserve saved student marks and historical grading scale
     });
     const forbidden = await fetch(
       new URL('/api/docx/generate-docx/' + student._id + '/' + unrelated._id, 'http://127.0.0.1:' + server.address().port),
-      { headers: { 'x-auth-token': token } },
+      { headers: { 'x-auth-token': adminToken } },
     );
     assert.equal(forbidden.status, 403);
   });
