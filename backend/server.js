@@ -1,7 +1,6 @@
 'use strict';
 
 const path = require('path');
-const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
@@ -10,6 +9,7 @@ const dotenv = require('dotenv');
 const { validateProductionConfig } = require('./utils/productionConfig');
 const { requestSecurityHeaders, createRateLimiter } = require('./middleware/requestSecurity');
 const { getHttpErrorResponse } = require('./utils/httpErrorResponse');
+const { ensureUploadDirectoriesSync, checkUploadStorage } = require('./utils/uploadStorage');
 
 dotenv.config({ path: path.join(__dirname, '.env') });
 
@@ -120,11 +120,10 @@ app.use(cors({
   },
 }));
 
-// Ensure upload folders exist regardless of the directory used to launch Node.
-const uploadRoot = path.join(__dirname, 'uploads');
-for (const directory of ['gallery', 'pdf', 'students', 'teachers', 'video']) {
-  fs.mkdirSync(path.join(uploadRoot, directory), { recursive: true });
-}
+// Ensure persistent upload and private-document folders exist regardless of
+// the directory used to launch Node. Production must point these at mounted,
+// writable persistent volumes rather than an ephemeral deployment filesystem.
+ensureUploadDirectoriesSync();
 
 // Gallery, school photos, PDFs and video files are delivered through short-lived, authorization-checked links.
 
@@ -180,11 +179,23 @@ app.get('/api/health', (req, res) => {
 
 // Readiness is distinct from liveness so a load balancer can stop routing
 // database-backed requests when MongoDB is disconnected or still connecting.
-app.get('/api/ready', (req, res) => {
+app.get('/api/ready', async (req, res) => {
   const databaseReady = mongoose.connection.readyState === 1;
-  return res.status(databaseReady ? 200 : 503).json({
-    status: databaseReady ? 'ready' : 'not_ready',
+  let storage;
+  try {
+    storage = await checkUploadStorage();
+  } catch (error) {
+    storage = { ready: false, directories: [], reason: error?.code || error?.name || 'storage_error' };
+  }
+  const ready = databaseReady && storage.ready;
+  return res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
     database: databaseReady ? 'connected' : 'disconnected',
+    storage: {
+      ready: Boolean(storage.ready),
+      directories: storage.directories || [],
+      ...(storage.reason ? { reason: storage.reason } : {}),
+    },
   });
 });
 
@@ -236,6 +247,12 @@ async function startServer() {
   const missing = ['MONGO_URI', 'JWT_SECRET'].filter((key) => !process.env[key]);
   if (missing.length) {
     throw new Error(`Missing required environment variable(s): ${missing.join(', ')}. Configure backend/.env.`);
+  }
+
+  const storage = await checkUploadStorage();
+  if (!storage.ready) {
+    const unavailable = storage.directories.filter((item) => !item.writable).map((item) => item.name);
+    throw new Error('Persistent upload storage is not writable: ' + unavailable.join(', ') + '. Check the mounted volumes and directory permissions.');
   }
 
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
