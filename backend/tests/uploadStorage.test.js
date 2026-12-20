@@ -60,6 +60,15 @@ test('creates all upload directories and a separate private document directory w
   }
 });
 
+test('private student documents cannot share or nest inside either storage root', () => {
+  const base = path.join(os.tmpdir(), 'school-storage-overlap');
+  assert.throws(() => ensureUploadDirectoriesSync({
+    NODE_ENV: 'test',
+    UPLOAD_STORAGE_ROOT: path.join(base, 'uploads'),
+    PRIVATE_DOCUMENT_STORAGE_ROOT: base,
+  }), /separate, non-overlapping directories/);
+});
+
 test('production storage configuration rejects relative and overlapping directories', () => {
   assert.throws(
     () => getUploadStorageRoot({ NODE_ENV: 'production', UPLOAD_STORAGE_ROOT: 'uploads' }),
