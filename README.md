@@ -132,6 +132,44 @@ BACKUP_QUIESCED=YES npm run backup:production
 
 The script creates an encrypted archive containing a MongoDB dump and both file volumes, then writes a SHA-256 checksum. `BACKUP_QUIESCED=YES` is an operator acknowledgement only; it does not pause the API or take a snapshot. Stop school writes for the backup window or use a consistent database/filesystem snapshot before setting that flag. Copy the encrypted backup off-host (for example to a separately secured object-storage bucket) and configure a daily schedule with your hosting platform or system scheduler. Keep the age identity separate from the backup destination.
 
+### Staging-only restore rehearsal
+
+Before relying on the combined production backup, rehearse the older, independently validated staging restore tools. These scripts create a **different backup format** from `npm run backup:production`; use the matching `backend/ops` backup scripts and their corresponding staging restore scripts together.
+
+With writes paused for one consistent window, set the backup environment from the backend secrets/configuration and run:
+
+```bash
+cd backend
+export BACKUP_DIR=/secure/off-host/pre-school-rehearsal
+export BACKUP_SOURCE_LABEL=production-restore-rehearsal
+export BACKUP_AGE_RECIPIENT=age1...
+export UPLOADS_DIR="$UPLOAD_STORAGE_ROOT"
+export PRIVATE_DOCUMENTS_DIR="$PRIVATE_DOCUMENT_STORAGE_ROOT"
+bash ops/mongo-backup.sh
+bash ops/uploads-backup.sh
+```
+
+The MongoDB backup creates a database archive, a separately encrypted student-documents archive and metadata. The uploads backup creates an encrypted uploads archive and matching metadata. Keep all matching artifacts together and copy them off-host. Do not run the two backup commands while school writes are active between them.
+
+Restore to **dedicated staging resources only**. Use an isolated MongoDB deployment with a database name beginning `restore_test_`, an empty private-document directory and an empty uploads directory. The MongoDB staging script also checks that the destination endpoint differs from the source fingerprint, requires an approver and change-ticket reference, and runs `verify-restore.js` after restoring. Example:
+
+```bash
+cd backend
+export BACKUP_AGE_IDENTITY_FILE=/secure/keys/preschool-backup-identity.txt
+export RESTORE_TARGET_ENV=staging
+export RESTORE_APPROVED_BY="School IT operator"
+export RESTORE_CHANGE_TICKET="DR-REHEARSAL-001"
+export MONGO_RESTORE_TARGET_URI='mongodb+srv://staging-host/restore_test_preschool'
+export RESTORE_CONFIRM_TARGET_DATABASE=restore_test_preschool
+export RESTORE_PRIVATE_DOCUMENTS_DIR=/srv/staging/private-documents
+bash ops/mongo-restore-to-staging.sh /secure/off-host/pre-school-rehearsal/preschool-YYYYMMDDTHHMMSSZ.archive.gz.age
+
+export RESTORE_UPLOADS_DIR=/srv/staging/uploads
+bash ops/uploads-restore-to-staging.sh /secure/off-host/pre-school-rehearsal/uploads-YYYYMMDDTHHMMSSZ.tar.gz.age
+```
+
+Use the exact database archive filename produced by `mongo-backup.sh`. Keep `RESTORE_PRIVATE_DOCUMENTS_DIR` and `RESTORE_UPLOADS_DIR` empty and outside live storage. The staging scripts reject non-staging targets and are not a production restore command. The combined `restore:production` command above is a separate, explicitly destructive procedure and must be rehearsed against a non-production deployment first.
+
 A full restore is destructive to the selected database and replaces both file volumes. Use a dedicated maintenance window and verify that `MONGO_URI` points at the intended target before running it:
 
 ```bash
