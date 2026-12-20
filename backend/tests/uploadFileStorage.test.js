@@ -18,6 +18,23 @@ test('resolves stored and multer upload paths only inside their upload folder', 
   assert.equal(resolveManagedUploadPath(root, 'nested/image.jpg'), null);
 });
 
+test('does not follow a symlinked upload directory when removing files', async (t) => {
+  if (process.platform === 'win32') return t.skip('Symlink permission varies across Windows runners.');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'school-upload-symlink-'));
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'school-upload-outside-'));
+  const target = path.join(outside, 'important.jpg');
+  const linkedFolder = path.join(root, 'gallery');
+  try {
+    await fs.writeFile(target, 'keep');
+    await fs.symlink(outside, linkedFolder, 'dir');
+    assert.equal(await removeManagedUploadFile(linkedFolder, path.join(linkedFolder, 'important.jpg')), false);
+    assert.equal(await fs.readFile(target, 'utf8'), 'keep');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+});
+
 test('removes a managed file safely and treats a missing file as already cleaned', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'school-upload-'));
   const file = path.join(root, 'image.jpg');
