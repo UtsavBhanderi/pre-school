@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const PDF = require('../models/Pdf');
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
+const { removeUnreferencedManagedMediaFile } = require('../utils/unreferencedMediaCleanup');
 
 const router = express.Router();
 const { getUploadDirectory } = require('../utils/uploadStorage');
@@ -104,7 +105,9 @@ router.put('/:id', resourceUploadRateLimit, upload.single('file'), verifyUploadC
       await removeUploadedFile(req.file?.path);
       return res.status(404).json({ message: 'PDF resource not found.' });
     }
-    if ((req.file || urlProvided) && existing.filePath) await removeUploadedFile(existing.filePath);
+    if ((req.file || urlProvided) && existing.filePath) {
+      await removeUnreferencedManagedMediaFile({ Model: PDF, fields: ['filePath'], uploadRoot, reference: existing.filePath, type: 'pdf' });
+    }
     return res.json(updatedPDF);
   } catch (error) {
     await removeUploadedFile(req.file?.path);
@@ -118,7 +121,9 @@ router.delete('/:id', async (req, res) => {
   try {
     const pdf = await PDF.findByIdAndDelete(req.params.id);
     if (!pdf) return res.status(404).json({ message: 'PDF resource not found.' });
-    if (pdf.filePath) await removeUploadedFile(pdf.filePath);
+    if (pdf.filePath) {
+      await removeUnreferencedManagedMediaFile({ Model: PDF, fields: ['filePath'], uploadRoot, reference: pdf.filePath, type: 'pdf' });
+    }
     return res.sendStatus(204);
   } catch (error) {
     console.error('Unable to delete PDF resource:', error?.name || 'database_error');
