@@ -686,18 +686,20 @@ router.post('/staff/polls', async (req, res) => {
       question, description, options: normalizedOptions, standard, audience, startsAt, endsAt,
       createdBy: req.user._id, createdByName: req.user.username || '',
     });
-    await safelyNotifyAudience({
-      audience,
-      standard,
-      category: 'poll',
-      title: 'New school poll',
-      message: question,
-      href: req.user.role === 'teacher' ? '/parent-portal' : '/parent-portal',
-      priority: 'normal',
-      sourceType: 'school-poll',
-      sourceId: String(poll._id),
-      availableAt: startsAt,
-    });
+    if (audience === 'all' || audience === 'parents') {
+      await safelyNotifyAudience({
+        audience: 'parents',
+        standard,
+        category: 'poll',
+        title: 'New school poll',
+        message: question,
+        href: '/parent-portal',
+        priority: 'normal',
+        sourceType: 'school-poll',
+        sourceId: String(poll._id),
+        availableAt: startsAt,
+      });
+    }
     if (audience === 'all' || audience === 'teachers') {
       await safelyNotifyAudience({
         audience: 'teachers',
@@ -707,7 +709,7 @@ router.post('/staff/polls', async (req, res) => {
         message: question,
         href: '/teacher-dashboard',
         priority: 'normal',
-        sourceType: 'school-poll-teachers',
+        sourceType: 'school-poll',
         sourceId: String(poll._id),
         availableAt: startsAt,
       });
@@ -791,17 +793,19 @@ router.post('/staff/messages', async (req, res) => {
       title, message, audience, priority, startsAt, expiresAt,
       createdBy: req.user._id, createdByName: req.user.username || '',
     });
-    await safelyNotifyAudience({
-      audience,
-      category: 'school_message',
-      title,
-      message: message.slice(0, 450),
-      href: '/parent-portal',
-      priority,
-      sourceType: 'school-message',
-      sourceId: String(created._id),
-      availableAt: startsAt,
-    });
+    if (audience === 'all' || audience === 'parents') {
+      await safelyNotifyAudience({
+        audience: 'parents',
+        category: 'school_message',
+        title,
+        message: message.slice(0, 450),
+        href: '/parent-portal',
+        priority,
+        sourceType: 'school-message',
+        sourceId: String(created._id),
+        availableAt: startsAt,
+      });
+    }
     if (audience === 'all' || audience === 'teachers') {
       await safelyNotifyAudience({
         audience: 'teachers',
@@ -810,7 +814,7 @@ router.post('/staff/messages', async (req, res) => {
         message: message.slice(0, 450),
         href: '/teacher-dashboard',
         priority,
-        sourceType: 'school-message-teachers',
+        sourceType: 'school-message',
         sourceId: String(created._id),
         availableAt: startsAt,
       });
