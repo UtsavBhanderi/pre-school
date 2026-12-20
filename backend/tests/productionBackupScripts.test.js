@@ -29,7 +29,8 @@ test('embedded backup and restore Python blocks parse without syntax errors', (t
   assert.equal(python.error, undefined, python.error?.message);
   for (const scriptPath of scripts.slice(0, 2)) {
     const source = fs.readFileSync(scriptPath, 'utf8');
-    const blocks = [...source.matchAll(/<<'PY'\\n([\\s\\S]*?)\\nPY/g)].map((match) => match[1]);
+    const newline = String.fromCharCode(10);
+    const blocks = source.split("<<'PY'" + newline).slice(1).map((part) => part.split(newline + 'PY', 1)[0]);
     assert.ok(blocks.length > 0, 'Expected embedded Python blocks in ' + path.basename(scriptPath));
     for (const block of blocks) {
       const result = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: block, encoding: 'utf8' });
@@ -113,9 +114,10 @@ test('backup preflight rejects invalid private document names, unsafe paths and 
     assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
     fs.rmSync(path.join(privateDocs, 'not-a-uuid.pdf'));
 
-    fs.writeFileSync(path.join(uploads, 'back\\slash.jpg'), 'photo');
+    const unsafeRelativeName = 'back' + String.fromCharCode(92) + 'slash.jpg';
+    fs.writeFileSync(path.join(uploads, unsafeRelativeName), 'photo');
     assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
-    fs.rmSync(path.join(uploads, 'back\\\\slash.jpg'));
+    fs.rmSync(path.join(uploads, unsafeRelativeName));
 
     fs.writeFileSync(path.join(uploads, 'large.bin'), '0123456789');
     assert.notEqual(runBackupStorageValidation(uploads, privateDocs, 4).status, 0);
