@@ -101,6 +101,7 @@ PY
 DATABASE_NAME="$(python3 - "$MONGO_CONFIG" "$TMP_DIR/restore/manifest.json" <<'PY'
 import hashlib
 import json
+import os
 import re
 import sys
 from urllib.parse import unquote, urlsplit
