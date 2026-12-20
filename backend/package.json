@@ -12,7 +12,9 @@
     "migration:staff": "node legacyStaffMigration.js",
     "migration:media": "node legacyMediaMigration.js",
     "migration:media-verify": "node legacyMediaVerification.js",
-    "subscription:manage": "node scripts/manageSaasSubscription.js"
+    "subscription:manage": "node scripts/manageSaasSubscription.js",
+    "backup:production": "bash scripts/backup-production.sh",
+    "restore:production": "bash scripts/restore-production.sh"
   },
   "keywords": [],
   "author": "",
