@@ -130,7 +130,14 @@ async function checkUploadStorage(env = process.env) {
       return { name: item.name, writable: false, private: item.private, reason: error?.code || error?.name || 'storage_error' };
     }
   }));
-  const ready = results.every((item) => item.writable);
+  let uploadRootReady = false;
+  try {
+    await checkDirectoryWritable(uploadRoot);
+    uploadRootReady = true;
+  } catch {
+    uploadRootReady = false;
+  }
+  const ready = uploadRootReady && results.every((item) => item.writable);
   return {
     ready,
     uploadRoot,
