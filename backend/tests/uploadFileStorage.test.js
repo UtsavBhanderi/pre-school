@@ -51,6 +51,25 @@ test('rejects a configured storage root that is itself a symlink', async (t) => 
   }
 });
 
+test('does not remove files through a symlinked parent of the upload root', async (t) => {
+  if (process.platform === 'win32') return t.skip('Symlink permission varies across Windows runners.');
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'school-upload-parent-link-'));
+  const realParent = path.join(base, 'real-parent');
+  const aliasParent = path.join(base, 'alias-parent');
+  const root = path.join(aliasParent, 'gallery');
+  const realRoot = path.join(realParent, 'gallery');
+  const file = path.join(realRoot, 'keep.jpg');
+  try {
+    await fs.mkdir(realRoot, { recursive: true });
+    await fs.writeFile(file, 'keep');
+    await fs.symlink(realParent, aliasParent, 'dir');
+    assert.equal(await removeManagedUploadFile(root, path.join(root, 'keep.jpg')), false);
+    assert.equal(await fs.readFile(file, 'utf8'), 'keep');
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
 test('removes a managed file safely and treats a missing file as already cleaned', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'school-upload-'));
   const file = path.join(root, 'image.jpg');
