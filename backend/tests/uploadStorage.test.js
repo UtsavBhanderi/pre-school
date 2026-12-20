@@ -81,6 +81,6 @@ test('production storage configuration rejects relative and overlapping director
       UPLOAD_STORAGE_ROOT: path.join(base, 'uploads'),
       PRIVATE_DOCUMENT_STORAGE_ROOT: path.join(base, 'uploads', 'private'),
     }),
-    /must be outside UPLOAD_STORAGE_ROOT/,
+    /separate, non-overlapping directories/,
   );
 });
