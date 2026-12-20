@@ -12,6 +12,29 @@ BACKUP_OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-$HOME/pre-school-backups}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 MONGODUMP_BIN="${MONGODUMP_BIN:-mongodump}"
 
+DATABASE_NAME="$(python3 - "$MONGO_URI" <<'PY'
+import re
+import sys
+from urllib.parse import unquote, urlsplit
+
+try:
+    parsed = urlsplit(sys.argv[1])
+    if parsed.scheme not in ('mongodb', 'mongodb+srv'):
+        raise ValueError('unsupported MongoDB URI scheme')
+    name = unquote(parsed.path.lstrip('/').split('/', 1)[0])
+    if not name or not re.fullmatch(r'[A-Za-z0-9_-]{1,63}', name):
+        raise ValueError('MONGO_URI must name one database with letters, numbers, underscores or hyphens')
+    if name.lower() in {'admin', 'config', 'local'}:
+        raise ValueError('backing up a MongoDB system database is not supported')
+    print(name)
+except Exception as error:
+    print('Invalid MONGO_URI: ' + str(error), file=sys.stderr)
+    raise SystemExit(2)
+PY
+)" || exit 1
+
+
+
 command -v "$MONGODUMP_BIN" >/dev/null 2>&1 || { echo "mongodump is required (MongoDB Database Tools)." >&2; exit 1; }
 command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
 command -v age >/dev/null 2>&1 || { echo "age is required for encrypted backups." >&2; exit 1; }
@@ -49,7 +72,35 @@ TEMP_BACKUP=""
 trap 'rm -rf "$TMP_DIR"; [[ -z "$TEMP_BACKUP" ]] || rm -f "$TEMP_BACKUP"' EXIT
 
 mkdir -p "$TMP_DIR/bundle/uploads" "$TMP_DIR/bundle/private-documents"
-"$MONGODUMP_BIN" --uri="$MONGO_URI" --archive="$TMP_DIR/bundle/mongo.archive.gz" --gzip
+MONGO_CONFIG="$TMP_DIR/mongodump.yml"
+python3 - "$MONGO_CONFIG" "$MONGO_URI" <<'PY'
+import json
+import os
+import sys
+
+config_path, uri = sys.argv[1:]
+with open(config_path, 'w', encoding='utf-8') as handle:
+    handle.write('uri: ' + json.dumps(uri) + '\\n')
+os.chmod(config_path, 0o600)
+PY
+"$MONGODUMP_BIN" --config "$MONGO_CONFIG" --db "$DATABASE_NAME" --archive="$TMP_DIR/bundle/mongo.archive.gz" --gzip --readPreference=primary
+
+python3 - "$TMP_DIR/bundle/manifest.json" "$DATABASE_NAME" "$STAMP" <<'PY'
+import json
+import os
+import sys
+
+path, database, created = sys.argv[1:]
+with open(path, 'w', encoding='utf-8') as handle:
+    json.dump({
+        'format': 'pre-school-full-backup-v1',
+        'databaseName': database,
+        'createdAtUtc': created,
+        'contents': ['mongo.archive.gz', 'uploads/', 'private-documents/'],
+    }, handle, indent=2)
+    handle.write('\\n')
+os.chmod(path, 0o600)
+PY
 
 # Preserve the relative layout while keeping private student documents outside
 # the normal upload tree and inside the encrypted archive.
