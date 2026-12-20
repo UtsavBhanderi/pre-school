@@ -35,14 +35,17 @@ async function removeManagedUploadFile(uploadRoot, candidate) {
   if (!absolutePath) return false;
 
   try {
-    const [realRoot, realParent, fileInfo] = await Promise.all([
-      fs.realpath(path.resolve(uploadRoot)),
+    const rootPath = path.resolve(uploadRoot);
+    const [rootInfo, realRoot, realParent, fileInfo] = await Promise.all([
+      fs.lstat(rootPath),
+      fs.realpath(rootPath),
       fs.realpath(path.dirname(absolutePath)),
       fs.lstat(absolutePath),
     ]);
-    // A symlinked upload directory must not redirect cleanup outside the
-    // configured mount. A symlink at the file itself is unlinked, never followed.
-    if (realParent !== realRoot || fileInfo.isDirectory()) return false;
+    // Never accept a symlink as the configured root or allow a parent folder
+    // to redirect the file operation outside that root. A symlink at the file
+    // itself is safe to unlink because lstat is used and unlink never follows it.
+    if (rootInfo.isSymbolicLink() || realParent !== realRoot || fileInfo.isDirectory()) return false;
     await fs.unlink(absolutePath);
     return true;
   } catch (error) {
