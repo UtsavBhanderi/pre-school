@@ -12,6 +12,7 @@ import { API_BASE_URL } from "../api.js";
 import "../legacy-parent-portal.css";
 import "../parent-engagement.css";
 import ParentEngagement from "./ParentEngagement.jsx";
+import NotificationsBell from "./NotificationsBell.jsx";
 
 const PARENT_NAV = [
   { id: "overview", label: "Home", title: "Family overview", Icon: MdDashboard },
