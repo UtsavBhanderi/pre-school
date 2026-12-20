@@ -7,30 +7,48 @@ function resolveManagedUploadPath(uploadRoot, candidate) {
   if (typeof candidate !== 'string' || !candidate.trim()) return null;
   const root = path.resolve(uploadRoot);
   const folder = path.basename(root);
-  const normalized = candidate.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  const raw = candidate.trim();
+  const normalized = raw.replace(/\\/g, '/').replace(/^\.\//, '');
   const prefixes = ['uploads/' + folder + '/', '/uploads/' + folder + '/'];
   const prefix = prefixes.find((value) => normalized.startsWith(value));
   let absolutePath;
+
   if (prefix) {
     const filename = normalized.slice(prefix.length);
     if (!filename || filename === '.' || filename === '..' || filename.includes('/')) return null;
     absolutePath = path.resolve(root, filename);
-  } else if (path.isAbsolute(candidate)) {
-    absolutePath = path.resolve(candidate);
+  } else if (path.isAbsolute(raw)) {
+    absolutePath = path.resolve(raw);
   } else {
     if (!normalized || normalized === '.' || normalized === '..' || normalized.includes('/')) return null;
     absolutePath = path.resolve(root, normalized);
   }
+
   const relative = path.relative(root, absolutePath);
   if (!relative || relative === '.' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return null;
+  if (path.dirname(absolutePath) !== root) return null;
   return absolutePath;
 }
 
 async function removeManagedUploadFile(uploadRoot, candidate) {
   const absolutePath = resolveManagedUploadPath(uploadRoot, candidate);
   if (!absolutePath) return false;
-  try { await fs.unlink(absolutePath); return true; }
-  catch (error) { if (error?.code === 'ENOENT') return false; return false; }
+
+  try {
+    const [realRoot, realParent, fileInfo] = await Promise.all([
+      fs.realpath(path.resolve(uploadRoot)),
+      fs.realpath(path.dirname(absolutePath)),
+      fs.lstat(absolutePath),
+    ]);
+    // A symlinked upload directory must not redirect cleanup outside the
+    // configured mount. A symlink at the file itself is unlinked, never followed.
+    if (realParent !== realRoot || fileInfo.isDirectory()) return false;
+    await fs.unlink(absolutePath);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    return false;
+  }
 }
 
 module.exports = { resolveManagedUploadPath, removeManagedUploadFile };
