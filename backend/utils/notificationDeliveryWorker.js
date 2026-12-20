@@ -1,7 +1,9 @@
 'use strict';
 
 const NotificationDelivery = require('../models/NotificationDelivery');
-const { sendNotificationEmail } = require('./notificationEmail');
+const NotificationPreference = require('../models/NotificationPreference');
+const User = require('../models/User');
+const { isNotificationEmailEnabled, isValidEmailAddress, sendNotificationEmail } = require('./notificationEmail');
 
 const LOCK_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_BACKOFF_MS = 60 * 60 * 1000;
@@ -28,6 +30,36 @@ async function processOneNotificationEmail(options = {}) {
   });
 
   if (!delivery) return { processed: false };
+
+  // Re-check the account and school preferences immediately before sending.
+  // This makes opting out effective even for email already waiting in the queue.
+  const [preference, user] = await Promise.all([
+    NotificationPreference.findOne({ userId: delivery.userId }).select('emailEnabled').lean(),
+    User.findById(delivery.userId).select('email').lean(),
+  ]);
+  let skipReason = '';
+  if (!isNotificationEmailEnabled()) {
+    skipReason = 'School email notifications are disabled.';
+  } else if (preference?.emailEnabled === false) {
+    skipReason = 'This user has disabled email notifications.';
+  } else if (!isValidEmailAddress(user?.email)) {
+    skipReason = 'This account does not have a valid email address.';
+  }
+
+  if (skipReason) {
+    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+      $set: { status: 'skipped', lockedAt: null, lastError: skipReason },
+    });
+    return { processed: true, sent: false, skipped: true, id: String(delivery._id) };
+  }
+
+  const currentEmail = String(user.email).trim().toLowerCase();
+  if (currentEmail !== String(delivery.recipient || '').trim().toLowerCase()) {
+    delivery.recipient = currentEmail;
+    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+      $set: { recipient: currentEmail },
+    });
+  }
 
   const result = await (options.sender || sendNotificationEmail)(delivery, options.senderOptions || {});
   if (result?.sent) {
