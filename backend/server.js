@@ -51,6 +51,7 @@ const legacyParentPortalRoutes = require('./routes/legacyParentPortal');
 const teacherReportCardRoutes = require('./routes/teacherReportCards');
 const schoolEngagementRoutes = require('./routes/schoolEngagement');
 const notificationsRoutes = require('./routes/notifications');
+const { startNotificationDeliveryWorker } = require('./utils/notificationDeliveryWorker');
 const privateMediaRoutes = require('./routes/privateMedia');
 const privateMediaResponse = require('./middleware/privateMediaResponse');
 const subjectRoutes = require('./routes/subject');
@@ -239,6 +240,7 @@ async function startServer() {
 
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
   await bootstrapAdminIfConfigured();
+  startNotificationDeliveryWorker();
   const port = Number(process.env.PORT) || 5000;
   app.listen(port, () => {
     console.log(`Pre-School API listening on port ${port}`);
