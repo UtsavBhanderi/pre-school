@@ -1,0 +1,77 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const {
+  UPLOAD_DIRECTORIES,
+  getUploadStorageRoot,
+  getUploadDirectory,
+  getStudentDocumentStorageRoot,
+  ensureUploadDirectoriesSync,
+  checkUploadStorage,
+} = require('../utils/uploadStorage');
+
+test('resolves configured media and private document roots without depending on the launch directory', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'school-storage-config-'));
+  try {
+    const env = {
+      NODE_ENV: 'test',
+      UPLOAD_STORAGE_ROOT: path.join(base, 'persistent', 'uploads'),
+      PRIVATE_DOCUMENT_STORAGE_ROOT: path.join(base, 'persistent', 'private-documents'),
+    };
+    assert.equal(getUploadStorageRoot(env), env.UPLOAD_STORAGE_ROOT);
+    assert.equal(getUploadDirectory('gallery', env), path.join(env.UPLOAD_STORAGE_ROOT, 'gallery'));
+    assert.equal(getStudentDocumentStorageRoot(env), env.PRIVATE_DOCUMENT_STORAGE_ROOT);
+    assert.throws(() => getUploadDirectory('unknown', env), TypeError);
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
+test('creates all upload directories and a separate private document directory with restrictive permissions', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'school-storage-init-'));
+  const env = {
+    NODE_ENV: 'test',
+    UPLOAD_STORAGE_ROOT: path.join(base, 'media'),
+    PRIVATE_DOCUMENT_STORAGE_ROOT: path.join(base, 'private', 'student-documents'),
+  };
+  try {
+    const created = ensureUploadDirectoriesSync(env);
+    assert.equal(created.uploadRoot, env.UPLOAD_STORAGE_ROOT);
+    assert.equal(created.privateDocumentRoot, env.PRIVATE_DOCUMENT_STORAGE_ROOT);
+    for (const folder of UPLOAD_DIRECTORIES) {
+      const stat = await fs.stat(path.join(env.UPLOAD_STORAGE_ROOT, folder));
+      assert.equal(stat.isDirectory(), true);
+    }
+    if (process.platform !== 'win32') {
+      const privateStat = await fs.stat(env.PRIVATE_DOCUMENT_STORAGE_ROOT);
+      assert.equal(privateStat.mode & 0o777, 0o700);
+    }
+    const readiness = await checkUploadStorage(env);
+    assert.equal(readiness.ready, true);
+    assert.equal(readiness.directories.length, UPLOAD_DIRECTORIES.length + 1);
+    assert.ok(readiness.directories.every((item) => item.writable));
+    assert.ok(readiness.directories.every((item) => item.private));
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
+test('production storage configuration rejects relative and overlapping directories', () => {
+  assert.throws(
+    () => getUploadStorageRoot({ NODE_ENV: 'production', UPLOAD_STORAGE_ROOT: 'uploads' }),
+    /absolute path in production/,
+  );
+  const base = path.join(os.tmpdir(), 'school-storage-overlap');
+  assert.throws(
+    () => ensureUploadDirectoriesSync({
+      NODE_ENV: 'test',
+      UPLOAD_STORAGE_ROOT: path.join(base, 'uploads'),
+      PRIVATE_DOCUMENT_STORAGE_ROOT: path.join(base, 'uploads', 'private'),
+    }),
+    /must be outside UPLOAD_STORAGE_ROOT/,
+  );
+});
