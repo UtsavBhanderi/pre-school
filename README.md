@@ -182,6 +182,20 @@ npm run restore:production
 
 The restore script requires explicit confirmation, drops the target database during MongoDB restore, restores both volumes, and refuses overlapping storage roots. After restoring, verify `/api/ready`, sign in as administrator, and test student/teacher photos, gallery images, private student-document downloads, PDFs, and videos. Rehearse this procedure on a non-production database before relying on it for live school records.
 
+By default, the full restore script refuses to restore onto the same MongoDB endpoint recorded in the backup. This prevents accidentally dropping the live source database during a staging rehearsal. For an approved disaster-recovery operation where the original MongoDB deployment must be restored in place, the operator must supply both additional confirmations (the database name must match the backup manifest):
+
+```bash
+cd backend
+RESTORE_ALLOW_SAME_SOURCE_ENDPOINT=YES \
+RESTORE_SAME_SOURCE_ENDPOINT_CONFIRM="RESTORE SAME SOURCE DATABASE preschool" \
+BACKUP_FILE=/secure/backups/pre-school-YYYYMMDDTHHMMSSZ.tar.gz.age \
+BACKUP_AGE_IDENTITY_FILE=/secure/keys/preschool-backup-identity.txt \
+RESTORE_CONFIRM=YES RESTORE_DROP_DATABASE=YES \
+npm run restore:production
+```
+
+Replace `preschool` with the exact database name recorded in that backup. Never use the same-endpoint override for a staging rehearsal.
+
 ## Security and data handling
 
 - Keep environment files, credentials, JWT secrets, mail passwords and real student data out of Git.
