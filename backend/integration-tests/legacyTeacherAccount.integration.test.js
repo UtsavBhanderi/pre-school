@@ -159,6 +159,20 @@ test('school administrators manually create teacher logins that can sign in with
     assert.match(response.data.message, /invalid or has expired/i);
   });
 
+  await t.test('login rejects oversized credentials before looking up or comparing a password', async () => {
+    const oversizedEmail = await api('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'a'.repeat(255) + '@example.test', password: 'LongPassword123!' },
+    });
+    assert.equal(oversizedEmail.status, 400);
+    const oversizedPassword = await api('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'missing-' + tag + '@example.test', password: 'x'.repeat(129) },
+    });
+    assert.equal(oversizedPassword.status, 400);
+    assert.match(oversizedPassword.data.message, /too long/i);
+  });
+
   await t.test('teacher birthday view returns only the fields required by the birthday screen', async () => {
     await Teacher.updateOne(
       { Email: teacherEmail },
