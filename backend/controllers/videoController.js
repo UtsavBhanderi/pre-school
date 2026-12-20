@@ -63,7 +63,7 @@ exports.updateVideo = async (req, res) => {
     if (req.file) { video.filePath = videoFilePath(req.file); video.url = ''; }
     else if (req.body?.url !== undefined) { video.url = url; video.filePath = ''; }
     await video.save();
-    if (previousFilePath && (req.file || (req.body?.url !== undefined && video.url))) {
+    if (previousFilePath && (req.file || req.body?.url !== undefined)) {
       await removeUnreferencedManagedMediaFile({ Model: Video, fields: ['filePath', 'url'], uploadRoot, reference: previousFilePath, type: 'video' });
     }
     return res.json(video);
