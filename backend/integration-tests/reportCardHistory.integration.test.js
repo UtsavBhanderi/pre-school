@@ -108,7 +108,7 @@ test('report templates preserve saved student marks and historical grading scale
   await t.test('DOCX export uses the full student name and validates the report relationship', async () => {
     const response = await fetch(
       new URL('/api/docx/generate-docx/' + student._id + '/' + historicalReport._id, 'http://127.0.0.1:' + server.address().port),
-      { headers: { 'x-auth-token': token } },
+      { headers: { 'x-auth-token': adminToken } },
     );
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type') || '', /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
