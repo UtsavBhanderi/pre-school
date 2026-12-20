@@ -129,9 +129,9 @@ test('backup preflight rejects invalid private document names, unsafe paths and 
 test('backup and restore keep MongoDB credentials out of command-line arguments', () => {
   const backup = fs.readFileSync(scripts[0], 'utf8');
   const restore = fs.readFileSync(scripts[1], 'utf8');
-  assert.match(backup, /mongodump.*--config/);
+  assert.match(backup, /\$MONGODUMP_BIN" --config/);
   assert.match(restore, /mongorestore --config/);
-  const dumpCommand = backup.split(String.fromCharCode(10)).find((line) => line.includes('--archive=') && line.includes('mongodump')) || '';
+  const dumpCommand = backup.split(String.fromCharCode(10)).find((line) => line.includes('$MONGODUMP_BIN') && line.includes('--archive=')) || '';
   const restoreCommand = restore.split(String.fromCharCode(10)).find((line) => line.startsWith('mongorestore ')) || '';
   assert.doesNotMatch(dumpCommand, /--uri=/);
   assert.doesNotMatch(restoreCommand, /--uri=/);
