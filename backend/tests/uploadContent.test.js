@@ -2,7 +2,28 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchesUploadSignature } = require('../middleware/verifyUploadContent');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { matchesUploadSignature, secureUploadFiles } = require('../middleware/verifyUploadContent');
+
+test('uploads are stored with owner-only file permissions', async (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX file permission bits are not enforced on Windows.');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'school-upload-permissions-'));
+  const filePath = path.join(root, 'private-document.pdf');
+  try {
+    await fs.writeFile(filePath, '%PDF-1.7', { mode: 0o644 });
+    await secureUploadFiles([{ path: filePath }]);
+    const stat = await fs.stat(filePath);
+    assert.equal(stat.mode & 0o777, 0o600);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('upload permission hardening rejects missing file paths', async () => {
+  await assert.rejects(secureUploadFiles([{}]), /file path is required/i);
+});
 
 test('accepts supported image files only when their binary signature matches', () => {
   assert.equal(matchesUploadSignature('students', 'portrait.jpg', Buffer.from([0xff, 0xd8, 0xff, 0x00])), true);
