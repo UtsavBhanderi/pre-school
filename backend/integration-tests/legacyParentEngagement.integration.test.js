@@ -35,6 +35,7 @@ test('single-school parent engagement supports homework, private messages and po
   const NotificationPreference = require('../models/NotificationPreference');
   const Attendance = require('../models/Attendance');
   const { getTodayInTimeZone } = require('../utils/zonedDate');
+  const { processOneNotificationEmail } = require('../utils/notificationDeliveryWorker');
   const { parseDateOnly } = require('../utils/dateOnly');
 
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
@@ -697,6 +698,59 @@ test('single-school parent engagement supports homework, private messages and po
     assert.equal(afterReadAll.data.unreadCount, 0);
     const archive = await api('/api/notifications/' + homeworkAlert.id + '/archive', { token: parentToken, method: 'PATCH' });
     assert.equal(archive.status, 200);
+  });
+
+  await t.test('email delivery rechecks opt-outs immediately before sending and records success', async () => {
+    const sourceNotification = await Notification.findOne({ userId: parent._id }).lean();
+    assert.ok(sourceNotification, 'A parent notification should exist for the delivery fixture.');
+
+    await NotificationPreference.findOneAndUpdate(
+      { userId: parent._id },
+      { $set: { emailEnabled: false }, $setOnInsert: { userId: parent._id } },
+      { upsert: true, new: true, runValidators: true },
+    );
+    const optedOutDelivery = await NotificationDelivery.create({
+      notificationId: sourceNotification._id,
+      userId: parent._id,
+      channel: 'email',
+      recipient: parent.email,
+      subject: 'Opt-out test',
+      text: 'This should not be sent.',
+      status: 'pending',
+      nextAttemptAt: new Date(0),
+      dedupeKey: 'worker-opt-out:' + tag,
+    });
+    let sendAttempts = 0;
+    const skipped = await processOneNotificationEmail({
+      sender: async () => { sendAttempts += 1; return { sent: true }; },
+    });
+    assert.equal(skipped.skipped, true);
+    assert.equal(sendAttempts, 0);
+    const skippedRecord = await NotificationDelivery.findById(optedOutDelivery._id).lean();
+    assert.equal(skippedRecord.status, 'skipped');
+    assert.match(skippedRecord.lastError, /disabled/i);
+
+    await NotificationPreference.updateOne({ userId: parent._id }, { $set: { emailEnabled: true } });
+    process.env.NOTIFICATION_EMAIL_ENABLED = 'true';
+    const readyDelivery = await NotificationDelivery.create({
+      notificationId: sourceNotification._id,
+      userId: parent._id,
+      channel: 'email',
+      recipient: parent.email,
+      subject: 'Delivery success test',
+      text: 'This should be delivered by the test transport.',
+      status: 'pending',
+      nextAttemptAt: new Date(0),
+      dedupeKey: 'worker-success:' + tag,
+    });
+    const sent = await processOneNotificationEmail({
+      sender: async () => ({ sent: true, messageId: 'integration-test-message' }),
+    });
+    assert.equal(sent.sent, true);
+    const sentRecord = await NotificationDelivery.findById(readyDelivery._id).lean();
+    assert.equal(sentRecord.status, 'sent');
+    assert.ok(sentRecord.sentAt);
+    process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
   });
 
   await t.test('parent cannot submit homework for a child outside its saved allow-list', async () => {
