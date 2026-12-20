@@ -6,6 +6,7 @@ import {
 } from "react-icons/md";
 import { AuthContext } from "./context/AuthContext";
 import SideNav from "./pages/afterLogin/SideNav.jsx";
+import NotificationsBell from "./components/NotificationsBell.jsx";
 import "./operations.css";
 import { Navigate } from "react-router-dom";
 
@@ -161,6 +162,7 @@ export default function LayoutAdmin() {
               <span className="admin-command-label-text">Find a task</span>
               <kbd className="admin-command-shortcut">Ctrl K</kbd>
             </button>
+            <NotificationsBell />
             <Link to="/dashboard/help" className="admin-help-trigger" aria-label="Help and guides" title="Help & guides">
               <MdHelpOutline aria-hidden="true" />
               <span className="d-none d-xl-inline">Help</span>
