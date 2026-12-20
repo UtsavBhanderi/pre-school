@@ -13,9 +13,11 @@ const scripts = [
 
 test('production backup and restore scripts have valid Bash syntax', (t) => {
   if (process.platform === 'win32') return t.skip('Production storage scripts are for Linux hosts.');
-  const result = spawnSync('bash', ['-n', ...scripts], { encoding: 'utf8' });
-  assert.equal(result.error, undefined, result.error?.message);
-  assert.equal(result.status, 0, result.stderr || 'Bash syntax check failed.');
+  for (const script of scripts) {
+    const result = spawnSync('bash', ['-n', script], { encoding: 'utf8' });
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, result.stderr || 'Bash syntax check failed: ' + path.basename(script));
+  }
 });
 
 test('encrypted backups include MongoDB and both file-storage volumes', () => {
