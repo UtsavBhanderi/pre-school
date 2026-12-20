@@ -28,6 +28,14 @@ test('volume migration is explicitly confirmed, non-destructive and skips symlin
   assert.match(migration, /--no-links/);
   assert.doesNotMatch(migration, /--delete/);
 });
+test('migration and restore scripts restrict permissions on existing files', () => {
+  for (const index of [1, 2]) {
+    const script = fs.readFileSync(scripts[index], 'utf8');
+    assert.match(script, /find "\$UPLOAD_STORAGE_ROOT" -type f -exec chmod 600/);
+    assert.match(script, /find "\$PRIVATE_DOCUMENT_STORAGE_ROOT" -type f -exec chmod 600/);
+  }
+});
+
 test('encrypted backups include MongoDB and both file-storage volumes', () => {
   const backup = fs.readFileSync(scripts[0], 'utf8');
   assert.match(backup, /mongodump/);
