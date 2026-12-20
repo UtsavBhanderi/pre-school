@@ -62,11 +62,12 @@ export default function NotificationsBell() {
     if (!quiet) setLoading(true);
     setError("");
     try {
-      const [inboxResult, preferenceResult] = await Promise.all([
+      const [inboxResult, preferenceResult] = await Promise.allSettled([
         api.get("/api/notifications", { params: { limit: 20 } }),
         api.get("/api/notifications/preferences"),
       ]);
-      const nextItems = Array.isArray(inboxResult.data?.notifications) ? inboxResult.data.notifications : [];
+      if (inboxResult.status !== "fulfilled") throw inboxResult.reason;
+      const nextItems = Array.isArray(inboxResult.value.data?.notifications) ? inboxResult.value.data.notifications : [];
       const nextIds = new Set(nextItems.map((item) => item.id));
       if (!firstLoadRef.current) {
         const newItems = nextItems.filter((item) => !knownNotificationIdsRef.current.has(item.id));
@@ -75,11 +76,13 @@ export default function NotificationsBell() {
       knownNotificationIdsRef.current = nextIds;
       firstLoadRef.current = false;
       setItems(nextItems);
-      setUnreadCount(Number(inboxResult.data?.unreadCount) || 0);
-      setPreferences({
-        emailEnabled: preferenceResult.data?.emailEnabled !== false,
-        emailAvailable: Boolean(preferenceResult.data?.emailAvailable),
-      });
+      setUnreadCount(Number(inboxResult.value.data?.unreadCount) || 0);
+      if (preferenceResult.status === 'fulfilled') {
+        setPreferences({
+          emailEnabled: preferenceResult.value.data?.emailEnabled !== false,
+          emailAvailable: Boolean(preferenceResult.value.data?.emailAvailable),
+        });
+      }
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Notifications are temporarily unavailable.");
     } finally {
