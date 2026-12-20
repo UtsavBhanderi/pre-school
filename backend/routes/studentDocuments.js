@@ -10,6 +10,8 @@ const Student = require('../models/Student');
 const StudentDocument = require('../models/StudentDocument');
 const StudentDocumentAuditEvent = require('../models/StudentDocumentAuditEvent');
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
+const { getStudentDocumentStorageRoot } = require('../utils/uploadStorage');
+const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
 const {
   MAX_STUDENT_DOCUMENT_BYTES,
   getStudentDocumentMimeType,
@@ -18,7 +20,7 @@ const {
 } = require('../utils/studentDocumentFiles');
 
 const router = express.Router();
-const privateDocumentRoot = path.resolve(__dirname, '../private-files/student-documents');
+const privateDocumentRoot = getStudentDocumentStorageRoot();
 
 function requestAuditDetails(req) {
   return {
@@ -66,7 +68,7 @@ const upload = multer({
 
 async function removeUploadedFile(file) {
   if (!file?.path) return;
-  await fs.promises.unlink(file.path).catch(() => {});
+  await removeManagedUploadFile(privateDocumentRoot, file.path);
 }
 
 async function ensureStudent(studentId) {
