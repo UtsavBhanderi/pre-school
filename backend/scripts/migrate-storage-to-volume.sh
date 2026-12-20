@@ -9,15 +9,27 @@ set -euo pipefail
 [[ "$UPLOAD_STORAGE_ROOT" == /* && "$PRIVATE_DOCUMENT_STORAGE_ROOT" == /* ]] || { echo "Both target storage roots must be absolute paths." >&2; exit 1; }
 command -v rsync >/dev/null 2>&1 || { echo "rsync is required." >&2; exit 1; }
 
+canonical_existing_directory() {
+  local configured="$1"
+  local label="$2"
+  local canonical
+  [[ -d "$configured" ]] || { echo "$label must already exist." >&2; return 1; }
+  canonical="$(realpath -e "$configured")" || { echo "$label could not be resolved." >&2; return 1; }
+  local expected="${configured%/}"
+  if [[ "$canonical" != "$expected" || "$canonical" == "/" ]]; then
+    echo "$label must be a canonical, non-symlink directory path (including every parent directory)." >&2
+    return 1
+  fi
+  printf '%s' "$canonical"
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SOURCE_UPLOAD_ROOT="${LEGACY_UPLOAD_STORAGE_ROOT:-$BACKEND_ROOT/uploads}"
 SOURCE_PRIVATE_ROOT="${LEGACY_PRIVATE_DOCUMENT_STORAGE_ROOT:-$BACKEND_ROOT/private-files/student-documents}"
 
-[[ -d "$UPLOAD_STORAGE_ROOT" && -d "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Target volume roots must already be mounted and exist." >&2; exit 1; }
-[[ ! -L "$UPLOAD_STORAGE_ROOT" && ! -L "$PRIVATE_DOCUMENT_STORAGE_ROOT" ]] || { echo "Target volume roots must not be symlinks." >&2; exit 1; }
-UPLOAD_STORAGE_ROOT="$(realpath "$UPLOAD_STORAGE_ROOT")"
-PRIVATE_DOCUMENT_STORAGE_ROOT="$(realpath "$PRIVATE_DOCUMENT_STORAGE_ROOT")"
+UPLOAD_STORAGE_ROOT="$(canonical_existing_directory "$UPLOAD_STORAGE_ROOT" "UPLOAD_STORAGE_ROOT")"
+PRIVATE_DOCUMENT_STORAGE_ROOT="$(canonical_existing_directory "$PRIVATE_DOCUMENT_STORAGE_ROOT" "PRIVATE_DOCUMENT_STORAGE_ROOT")"
 FIRST_TARGET_SYMLINK="$(find "$UPLOAD_STORAGE_ROOT" "$PRIVATE_DOCUMENT_STORAGE_ROOT" -type l -print -quit)"
 if [[ -n "$FIRST_TARGET_SYMLINK" ]]; then
   echo "Migration stopped because a target volume already contains a symbolic link: $FIRST_TARGET_SYMLINK" >&2
