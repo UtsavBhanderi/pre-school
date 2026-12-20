@@ -89,6 +89,45 @@ npm run dev
 
 The parent access link is generated from `SINGLE_SCHOOL_NAME` and `FRONTEND_URL`. Read [the single-school parent portal guide](docs/SINGLE_SCHOOL_PARENT_PORTAL.md) for the exact matching fields and account-management behavior.
 
+## Persistent uploads and disaster recovery
+
+Production uploads must live on durable storage that survives an application restart, redeploy or instance replacement. Configure two absolute, separate mount paths:
+
+- `UPLOAD_STORAGE_ROOT`: persistent volume for student/teacher photos, gallery images, PDFs and videos.
+- `PRIVATE_DOCUMENT_STORAGE_ROOT`: a separate private persistent volume for student documents. Do not place it inside the regular uploads volume or expose it through a web server.
+
+The API uses UUID filenames, checks file signatures, enforces per-account upload limits, keeps student documents outside the regular upload root and checks all six storage directories for write access. `/api/ready` reports storage readiness without disclosing the absolute paths. A writable directory alone does not prove that a hosting provider mounted persistent storage: verify the actual volume attachment in the hosting control panel before opening the school portal.
+
+### Encrypted backup and restore
+
+Install MongoDB Database Tools (`mongodump` / `mongorestore`), `age`, `tar`, `rsync` and `sha256sum` on the backup host. Generate an age key pair once:
+
+```bash
+age-keygen -o preschool-backup-identity.txt
+age-keygen -y preschool-backup-identity.txt
+```
+
+Keep the identity file in an offline/secrets vault; configure only its public recipient as `BACKUP_AGE_RECIPIENT` on the scheduled backup host. Set `MONGO_URI`, both storage roots, and optionally `BACKUP_OUTPUT_DIR` and `BACKUP_RETENTION_DAYS`. Run:
+
+```bash
+cd backend
+npm run backup:production
+```
+
+The script creates an encrypted archive containing a MongoDB dump and both file volumes, then writes a SHA-256 checksum. Copy the encrypted backup off-host (for example to a separately secured object-storage bucket) and configure a daily schedule with your hosting platform or system scheduler. Keep the age identity separate from the backup destination. Run backups during a maintenance window with uploads paused, or use consistent filesystem snapshots, so the database dump and file snapshot represent the same point in time.
+
+A full restore is destructive to the selected database and replaces both file volumes. Use a dedicated maintenance window and verify that `MONGO_URI` points at the intended target before running it:
+
+```bash
+cd backend
+BACKUP_FILE=/secure/backups/pre-school-YYYYMMDDTHHMMSSZ.tar.gz.age \
+BACKUP_AGE_IDENTITY_FILE=/secure/keys/preschool-backup-identity.txt \
+RESTORE_CONFIRM=YES RESTORE_DROP_DATABASE=YES \
+npm run restore:production
+```
+
+The restore script requires explicit confirmation, drops the target database during MongoDB restore, restores both volumes, and refuses overlapping storage roots. After restoring, verify `/api/ready`, sign in as administrator, and test student/teacher photos, gallery images, private student-document downloads, PDFs, and videos. Rehearse this procedure on a non-production database before relying on it for live school records.
+
 ## Security and data handling
 
 - Keep environment files, credentials, JWT secrets, mail passwords and real student data out of Git.
