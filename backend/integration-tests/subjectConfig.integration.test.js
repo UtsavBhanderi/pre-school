@@ -89,6 +89,26 @@ test('class subject configuration is validated and locked after academic history
     assert.equal(duplicate.status, 409);
   });
 
+
+
+  await t.test('class subject configuration accepts ten subjects and rejects an eleventh', async () => {
+    const tenSubjects = Array.from({ length: 10 }, (_, index) => 'Learning Area ' + (index + 1));
+    const accepted = await api('/api/subjects', {
+      method: 'POST',
+      body: { standard: 'TEN SUBJECT CLASS', subjects: tenSubjects },
+    });
+    assert.equal(accepted.status, 201);
+    assert.deepEqual(accepted.data.subjects, tenSubjects);
+
+    const rejected = await api('/api/subjects', {
+      method: 'POST',
+      body: { standard: 'OVER LIMIT CLASS', subjects: [...tenSubjects, 'Eleventh Subject'] },
+    });
+    assert.equal(rejected.status, 400);
+    assert.match(rejected.data.message, /10/);
+    assert.equal(await Subject.exists({ standard: 'OVER LIMIT CLASS' }), null);
+  });
+
   await t.test('unused subject configuration can be updated and retrieved', async () => {
     const updated = await api('/api/subjects/ENG%20JR.', {
       method: 'PUT',
