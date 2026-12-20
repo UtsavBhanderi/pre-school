@@ -12,6 +12,7 @@ const StudentDocumentAuditEvent = require('../models/StudentDocumentAuditEvent')
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { getStudentDocumentStorageRoot } = require('../utils/uploadStorage');
 const { removeManagedUploadFile } = require('../utils/uploadFileStorage');
+const { privateDocumentUploadRateLimit } = require('../middleware/uploadRateLimits');
 const {
   MAX_STUDENT_DOCUMENT_BYTES,
   getStudentDocumentMimeType,
@@ -94,7 +95,7 @@ router.get('/:studentId', async (req, res) => {
   }
 });
 
-router.post('/:studentId', upload.single('document'), verifyUploadContent('student-documents'), async (req, res) => {
+router.post('/:studentId', privateDocumentUploadRateLimit, upload.single('document'), verifyUploadContent('student-documents'), async (req, res) => {
   let createdDocument = null;
   try {
     const result = await ensureStudent(req.params.studentId);
