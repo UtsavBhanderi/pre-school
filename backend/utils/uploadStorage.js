@@ -7,11 +7,11 @@ const crypto = require('crypto');
 const UPLOAD_DIRECTORIES = Object.freeze(['students', 'teachers', 'gallery', 'pdf', 'video']);
 const DOCUMENT_DIRECTORY = 'student-documents';
 
-function resolveConfiguredDirectory(value, fallback, name) {
+function resolveConfiguredDirectory(value, fallback, name, env = process.env) {
   const configured = String(value || '').trim();
   if (!configured) return path.resolve(fallback);
   if (!path.isAbsolute(configured)) {
-    if (String(process.env.NODE_ENV || '').trim() === 'production') {
+    if (String(env.NODE_ENV || '').trim() === 'production') {
       throw new Error(name + ' must be an absolute path in production.');
     }
     return path.resolve(process.cwd(), configured);
@@ -24,6 +24,7 @@ function getUploadStorageRoot(env = process.env) {
     env.UPLOAD_STORAGE_ROOT,
     path.resolve(__dirname, '../uploads'),
     'UPLOAD_STORAGE_ROOT',
+    env,
   );
 }
 
@@ -39,6 +40,7 @@ function getStudentDocumentStorageRoot(env = process.env) {
     env.PRIVATE_DOCUMENT_STORAGE_ROOT,
     path.resolve(__dirname, '../private-files/student-documents'),
     'PRIVATE_DOCUMENT_STORAGE_ROOT',
+    env,
   );
 }
 
