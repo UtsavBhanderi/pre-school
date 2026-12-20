@@ -201,13 +201,22 @@ test('backup preflight rejects invalid private document names, unsafe paths and 
     assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
     fs.rmSync(path.join(privateDocs, 'not-a-uuid.pdf'));
 
-    const unsafeRelativeName = 'back' + String.fromCharCode(92) + 'slash.jpg';
-    fs.writeFileSync(path.join(uploads, unsafeRelativeName), 'photo');
-    assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
-    fs.rmSync(path.join(uploads, unsafeRelativeName));
+    fs.mkdirSync(path.join(uploads, 'gallery'), { recursive: true });
+    fs.mkdirSync(path.join(uploads, 'unexpected'), { recursive: true });
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0, 'Unknown upload folders must be rejected.');
+    fs.rmdirSync(path.join(uploads, 'unexpected'));
 
-    fs.writeFileSync(path.join(uploads, 'large.bin'), '0123456789');
-    assert.notEqual(runBackupStorageValidation(uploads, privateDocs, 4).status, 0);
+    fs.writeFileSync(path.join(uploads, 'gallery', 'not-an-image.txt'), 'text');
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0, 'Mismatched extensions must be rejected.');
+    fs.rmSync(path.join(uploads, 'gallery', 'not-an-image.txt'));
+
+    const unsafeRelativeName = 'back' + String.fromCharCode(92) + 'slash.jpg';
+    fs.writeFileSync(path.join(uploads, 'gallery', unsafeRelativeName), 'photo');
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs).status, 0);
+    fs.rmSync(path.join(uploads, 'gallery', unsafeRelativeName));
+
+    fs.writeFileSync(path.join(uploads, 'gallery', 'large.jpg'), '0123456789');
+    assert.notEqual(runBackupStorageValidation(uploads, privateDocs, 4).status, 0, 'Upload size ceiling must be enforced.');
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
