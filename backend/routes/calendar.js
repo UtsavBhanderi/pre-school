@@ -26,7 +26,8 @@ const notifyCalendarAudience = async (event, { kind = 'created', eventVersion = 
   const message = kind === 'cancelled'
     ? (event.title || 'A school event') + ' has been cancelled.'
     : (event.title || 'A school event') + (kind === 'updated' ? ' was updated. ' : ' is scheduled for ') + (kind === 'updated' ? 'New date: ' : '') + eventDate + '.';
-  const availableAt = kind === 'cancelled' ? new Date() : start && !Number.isNaN(start.getTime()) ? start : new Date();
+  // Alert users when the event is posted/changed, not when the future event starts.
+  const availableAt = new Date();
   const sourceId = String(event._id) + (eventVersion ? ':' + eventVersion : '');
   for (const role of roles) {
     for (const standard of standards) {
