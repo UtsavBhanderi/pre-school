@@ -35,7 +35,8 @@ case "$BACKUP_OUTPUT_DIR/" in
 esac
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+TEMP_BACKUP=""
+trap 'rm -rf "$TMP_DIR"; [[ -z "$TEMP_BACKUP" ]] || rm -f "$TEMP_BACKUP"' EXIT
 
 mkdir -p "$TMP_DIR/bundle/uploads" "$TMP_DIR/bundle/private-documents"
 "$MONGODUMP_BIN" --uri="$MONGO_URI" --archive="$TMP_DIR/bundle/mongo.archive.gz" --gzip
@@ -47,8 +48,11 @@ cp -a "$PRIVATE_DOCUMENT_STORAGE_ROOT/." "$TMP_DIR/bundle/private-documents/"
 
 tar -czf "$TMP_DIR/pre-school-backup.tar.gz" -C "$TMP_DIR/bundle" .
 BACKUP_FILE="$BACKUP_OUTPUT_DIR/pre-school-$STAMP.tar.gz.age"
-age -r "$BACKUP_AGE_RECIPIENT" -o "$BACKUP_FILE" "$TMP_DIR/pre-school-backup.tar.gz"
-chmod 600 "$BACKUP_FILE"
+TEMP_BACKUP="$BACKUP_OUTPUT_DIR/.pre-school-$STAMP.tar.gz.age.tmp.$"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TEMP_BACKUP" "$TMP_DIR/pre-school-backup.tar.gz"
+chmod 600 "$TEMP_BACKUP"
+mv -f "$TEMP_BACKUP" "$BACKUP_FILE"
+TEMP_BACKUP=""
 (
   cd "$BACKUP_OUTPUT_DIR"
   sha256sum "$(basename "$BACKUP_FILE")" > "$(basename "$BACKUP_FILE").sha256"
