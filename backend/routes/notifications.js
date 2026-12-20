@@ -6,6 +6,7 @@ const Notification = require('../models/Notification');
 const NotificationDelivery = require('../models/NotificationDelivery');
 const NotificationPreference = require('../models/NotificationPreference');
 const { isNotificationEmailEnabled, getSmtpConfiguration, isValidEmailAddress, buildNotificationEmail, sendNotificationEmail } = require('../utils/notificationEmail');
+const { notificationTestEmailRateLimit, notificationDeliveryRetryRateLimit } = require('../middleware/notificationRateLimits');
 
 const router = express.Router();
 
@@ -68,7 +69,7 @@ router.patch('/preferences', async (req, res) => {
   }
 });
 
-router.post('/test-email', async (req, res) => {
+router.post('/test-email', notificationTestEmailRateLimit, async (req, res) => {
   if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can test the school email connection.' });
   const recipient = String(req.user.email || '').trim().toLowerCase();
   if (!isValidEmailAddress(recipient)) {
@@ -143,7 +144,7 @@ router.get('/deliveries', async (req, res) => {
   }
 });
 
-router.patch('/deliveries/:id/retry', async (req, res) => {
+router.patch('/deliveries/:id/retry', notificationDeliveryRetryRateLimit, async (req, res) => {
   if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Only administrators can retry email deliveries.' });
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid delivery record.' });
   try {
