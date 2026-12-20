@@ -44,17 +44,31 @@ function getStudentDocumentStorageRoot(env = process.env) {
   );
 }
 
-function ensureDirectory(directory, mode) {
-  fs.mkdirSync(directory, { recursive: true, mode });
+function assertRealDirectory(directory) {
   const directoryInfo = fs.lstatSync(directory);
   if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
     throw new Error('Configured storage directory must be a real directory, not a symlink: ' + path.basename(directory));
   }
+}
+
+function ensureDirectory(directory, mode) {
+  fs.mkdirSync(directory, { recursive: true, mode });
+  assertRealDirectory(directory);
   try {
     fs.chmodSync(directory, mode);
   } catch (error) {
     if (process.platform !== 'win32') throw error;
   }
+}
+
+function ensureStorageRoot(directory, mode, env = process.env) {
+  if (String(env.NODE_ENV || '').trim() === 'production') {
+    // Production roots are mount points supplied by the host. Never create a
+    // replacement directory if a persistent volume was not mounted.
+    assertRealDirectory(directory);
+    return;
+  }
+  ensureDirectory(directory, mode);
 }
 
 function isSameOrNestedPath(parent, candidate) {
@@ -68,9 +82,9 @@ function ensureUploadDirectoriesSync(env = process.env) {
   if (isSameOrNestedPath(root, documentRoot) || isSameOrNestedPath(documentRoot, root)) {
     throw new Error('PRIVATE_DOCUMENT_STORAGE_ROOT and UPLOAD_STORAGE_ROOT must be separate, non-overlapping directories.');
   }
-  ensureDirectory(root, 0o750);
+  ensureStorageRoot(root, 0o750, env);
   for (const type of UPLOAD_DIRECTORIES) ensureDirectory(getUploadDirectory(type, env), 0o750);
-  ensureDirectory(documentRoot, 0o700);
+  ensureStorageRoot(documentRoot, 0o700, env);
   return { uploadRoot: root, privateDocumentRoot: documentRoot };
 }
 
@@ -93,7 +107,17 @@ async function checkDirectoryWritable(directory) {
 }
 
 async function checkUploadStorage(env = process.env) {
-  const { uploadRoot, privateDocumentRoot } = ensureUploadDirectoriesSync(env);
+  const uploadRoot = getUploadStorageRoot(env);
+  const privateDocumentRoot = getStudentDocumentStorageRoot(env);
+  if (isSameOrNestedPath(uploadRoot, privateDocumentRoot) || isSameOrNestedPath(privateDocumentRoot, uploadRoot)) {
+    return {
+      ready: false,
+      uploadRoot,
+      privateDocumentRoot,
+      directories: [],
+      reason: 'storage_roots_overlap',
+    };
+  }
   const checks = [
     ...UPLOAD_DIRECTORIES.map((type) => ({ name: type, directory: getUploadDirectory(type, env), private: true })),
     { name: DOCUMENT_DIRECTORY, directory: privateDocumentRoot, private: true },
