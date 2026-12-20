@@ -50,6 +50,7 @@ const parentAccessRoutes = require('./routes/parentAccess');
 const legacyParentPortalRoutes = require('./routes/legacyParentPortal');
 const teacherReportCardRoutes = require('./routes/teacherReportCards');
 const schoolEngagementRoutes = require('./routes/schoolEngagement');
+const notificationsRoutes = require('./routes/notifications');
 const privateMediaRoutes = require('./routes/privateMedia');
 const privateMediaResponse = require('./middleware/privateMediaResponse');
 const subjectRoutes = require('./routes/subject');
@@ -141,6 +142,7 @@ app.use('/api/parent-portal', auth, legacySingleTenantOnly, legacyParentPortalRo
 app.use('/api/teacher-portal', auth, legacySingleTenantOnly, teacherPortalCalendarRoutes);
 app.use('/api/teacher-report-cards', auth, legacySingleTenantOnly, staffOnly, teacherReportCardRoutes);
 app.use('/api/school-engagement', auth, legacySingleTenantOnly, schoolEngagementRoutes);
+app.use('/api/notifications', auth, legacySingleTenantOnly, notificationsRoutes);
 
 // Multi-school APIs intentionally return a clear unavailable response in this
 // release. Their implementation remains parked for a later product phase.
