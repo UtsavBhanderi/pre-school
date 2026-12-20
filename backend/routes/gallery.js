@@ -7,6 +7,7 @@ const { addPhoto, getPhotos, updatePhoto, deletePhoto, updateSequence } = requir
 const router = express.Router();
 const { verifyUploadContent } = require('../middleware/verifyUploadContent');
 const { getUploadDirectory } = require('../utils/uploadStorage');
+const { resourceUploadRateLimit } = require('../middleware/uploadRateLimits');
 const galleryUploadRoot = getUploadDirectory('gallery');
 
 const storage = multer.diskStorage({
@@ -32,8 +33,8 @@ const upload = multer({
 });
 
 router.get('/', getPhotos);
-router.post('/', upload.single('photo'), verifyUploadContent('gallery'), addPhoto);
-router.put('/:id', upload.single('photo'), verifyUploadContent('gallery'), updatePhoto);
+router.post('/', resourceUploadRateLimit, upload.single('photo'), verifyUploadContent('gallery'), addPhoto);
+router.put('/:id', resourceUploadRateLimit, upload.single('photo'), verifyUploadContent('gallery'), updatePhoto);
 router.delete('/:id', deletePhoto);
 router.put('/sequence/:id', updateSequence);
 
