@@ -169,6 +169,29 @@ test('single-school parent engagement supports homework, private messages and po
     assert.match(alert.message, /marked absent/);
     assert.doesNotMatch(alert.message, /Private test reason/);
     assert.ok(!outsiderInbox.data.notifications.some((item) => item.sourceType === 'attendance-absence'));
+
+    const corrected = await api('/api/attendance/attendance', {
+      token: adminToken,
+      method: 'POST',
+      body: {
+        date: today,
+        studentDetails: [{ studentId: String(student._id), status: 'present', reason: '' }],
+      },
+    });
+    assert.ok([200, 201].includes(corrected.status));
+    const [activeInbox, archivedInbox] = await Promise.all([
+      api('/api/notifications', { token: parentToken }),
+      api('/api/notifications?archived=true', { token: parentToken }),
+    ]);
+    assert.ok(activeInbox.data.notifications.some((item) =>
+      item.category === 'attendance'
+      && item.sourceType === 'attendance-correction'
+      && /corrected to present/i.test(item.message)
+    ), 'Parents should receive a correction alert when an absence is changed to present.');
+    assert.ok(!activeInbox.data.notifications.some((item) => item.id === alert.id),
+      'The obsolete absence alert should leave the active inbox.');
+    assert.ok(archivedInbox.data.notifications.some((item) => item.id === alert.id),
+      'The obsolete absence alert should remain available in archived history.');
   });
 
   await t.test('teacher daily work report submissions notify school administrators', async () => {
