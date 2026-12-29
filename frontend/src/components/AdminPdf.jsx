@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { API_BASE_URL, createAuthenticatedApi } from "../api.js";
+
+const api = createAuthenticatedApi();
 
 const resolveResourceUrl = (resource, baseUrl) => {
   const candidate = resource?.url || resource?.filePath || "";
@@ -38,7 +39,7 @@ const AdminPdf = () => {
 
   useEffect(() => {
     let active = true;
-    axios.get(linkone + "/api/pdfs")
+    api.get("/api/pdfs")
       .then((response) => {
         if (active) setPdfs(Array.isArray(response.data) ? response.data : []);
       })
@@ -90,12 +91,12 @@ const AdminPdf = () => {
     try {
       let response;
       if (editingPdf) {
-        response = await axios.put(
-          `${linkone}/api/pdfs/${editingPdf._id}`,
+        response = await api.put(
+          `/api/pdfs/${editingPdf._id}`,
           form
         );
       } else {
-        response = await axios.post(`${linkone}/api/pdfs`, form);
+        response = await api.post("/api/pdfs", form);
       }
       setPdfs((prevPdfs) => {
         const existingIndex = prevPdfs.findIndex(
@@ -144,7 +145,7 @@ const AdminPdf = () => {
     if (deletingId) return;
     setDeletingId(id); setPageError(""); setPageSuccess("");
     try {
-      await axios.delete(`${linkone}/api/pdfs/${id}`);
+      await api.delete(`/api/pdfs/${id}`);
       setPdfs((previous) => previous.filter((pdf) => pdf._id !== id));
       setConfirmDeleteId("");
       setPageSuccess("PDF resource deleted.");
