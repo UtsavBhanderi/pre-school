@@ -9,7 +9,7 @@ const HomeworkAssignment = require('../models/HomeworkAssignment');
 const ParentComplaint = require('../models/ParentComplaint');
 const ParentPoll = require('../models/ParentPoll');
 const SchoolMessage = require('../models/SchoolMessage');
-const { safelyNotifyAudience, safelyNotifyUsers } = require('../utils/notifications');
+const { safelyNotifyAudience, safelyNotifyUsers, safelySuppressNotificationsForSource } = require('../utils/notifications');
 const { getLegacyTeacherScope } = require('../utils/legacyTeacherClass');
 
 const router = express.Router();
@@ -547,6 +547,31 @@ router.patch('/staff/homework/:id/status', async (req, res) => {
       { new: true, runValidators: true },
     );
     if (!assignment) return res.status(404).json({ message: 'Homework record not found or you do not manage this assignment.' });
+    if (assignment.isActive !== (req.body.isActive === true)) {
+      // The persisted value already reflects the requested state; notify only
+      // after the status transition has actually changed the record.
+    }
+    if (assignment.isActive === false && req.body.isActive === false) {
+      await safelySuppressNotificationsForSource({
+        sourceType: 'homework-assignment',
+        sourceId: String(assignment._id),
+        reason: 'This homework assignment was archived before delivery.',
+      });
+    }
+    const statusChangedAt = Date.now();
+    await safelyNotifyAudience({
+      audience: 'parents',
+      standard: assignment.standard || 'all',
+      category: 'homework',
+      title: assignment.isActive ? 'Homework is available again' : 'Homework withdrawn',
+      message: assignment.isActive
+        ? 'The homework assignment "' + assignment.title + '" is available again.'
+        : 'The homework assignment "' + assignment.title + '" has been archived by the school.',
+      href: '/parent-portal',
+      priority: 'important',
+      sourceType: 'homework-assignment-status',
+      sourceId: String(assignment._id) + ':' + (assignment.isActive ? 'active:' : 'archived:') + statusChangedAt,
+    });
     return res.json({ message: assignment.isActive ? 'Homework published.' : 'Homework archived.' });
   } catch (error) {
     return res.status(503).json({ message: 'Homework status could not be updated.' });
@@ -854,9 +879,37 @@ router.patch('/staff/messages/:id/status', async (req, res) => {
   if (!isAdmin(req, res)) return;
   if (!idIsValid(req.params.id) || typeof req.body?.isActive !== 'boolean') return res.status(400).json({ message: 'Choose a valid message and status.' });
   try {
-    const item = await SchoolMessage.findByIdAndUpdate(req.params.id, { $set: { isActive: req.body.isActive } }, { new: true, runValidators: true });
-    if (!item) return res.status(404).json({ message: 'School message not found.' });
-    return res.json({ message: item.isActive ? 'School message reactivated.' : 'School message archived.' });
+    const existing = await SchoolMessage.findById(req.params.id);
+    if (!existing) return res.status(404).json({ message: 'School message not found.' });
+    const previousActive = existing.isActive !== false;
+    existing.isActive = req.body.isActive;
+    await existing.save();
+    if (previousActive !== existing.isActive) {
+      if (!existing.isActive) {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'school-message',
+          sourceId: String(existing._id),
+          reason: 'This school message was archived before delivery.',
+        });
+      }
+      const audience = ['all', 'parents', 'teachers'].includes(existing.audience) ? existing.audience : 'all';
+      const targets = audience === 'all' ? ['parents', 'teachers'] : [audience];
+      for (const target of targets) {
+        await safelyNotifyAudience({
+          audience: target,
+          category: 'school_message',
+          title: existing.isActive ? 'School message restored' : 'School message withdrawn',
+          message: existing.isActive
+            ? '"' + existing.title + '" is available again.'
+            : '"' + existing.title + '" has been withdrawn by the school.',
+          href: target === 'parents' ? '/parent-portal' : '/teacher-dashboard',
+          priority: 'important',
+          sourceType: 'school-message-status',
+          sourceId: String(existing._id) + ':' + (existing.isActive ? 'active:' : 'archived:') + Date.now(),
+        });
+      }
+    }
+    return res.json({ message: existing.isActive ? 'School message reactivated.' : 'School message archived.' });
   } catch (error) {
     return res.status(503).json({ message: 'School message status could not be updated.' });
   }
@@ -874,12 +927,35 @@ router.patch('/staff/polls/:id/status', async (req, res) => {
       filter.audience = 'parents';
       filter.standard = scope.standard;
     }
-    const poll = await ParentPoll.findOneAndUpdate(
-      filter,
-      { $set: { isActive: req.body.isActive } },
-      { new: true, runValidators: true },
-    );
+    const poll = await ParentPoll.findOne(filter);
     if (!poll) return res.status(404).json({ message: 'Poll not found or you do not manage this poll.' });
+    const previousActive = poll.isActive !== false;
+    poll.isActive = req.body.isActive;
+    await poll.save();
+    if (previousActive !== poll.isActive) {
+      if (!poll.isActive) {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'school-poll',
+          sourceId: String(poll._id),
+          reason: 'This poll was closed before delivery.',
+        });
+      }
+      const audience = ['all', 'parents', 'teachers'].includes(poll.audience) ? poll.audience : 'parents';
+      const targets = audience === 'all' ? ['parents', 'teachers'] : [audience];
+      for (const target of targets) {
+        await safelyNotifyAudience({
+          audience: target,
+          standard: poll.standard || 'all',
+          category: 'poll',
+          title: poll.isActive ? 'School poll reopened' : 'School poll closed',
+          message: '"' + poll.question + '" ' + (poll.isActive ? 'is open for responses again.' : 'has been closed by the school.'),
+          href: target === 'parents' ? '/parent-portal' : '/teacher-dashboard',
+          priority: 'normal',
+          sourceType: 'school-poll-status',
+          sourceId: String(poll._id) + ':' + (poll.isActive ? 'active:' : 'closed:') + Date.now(),
+        });
+      }
+    }
     return res.json({ message: poll.isActive ? 'Poll reopened.' : 'Poll closed.' });
   } catch (error) {
     return res.status(503).json({ message: 'Poll status could not be updated.' });
