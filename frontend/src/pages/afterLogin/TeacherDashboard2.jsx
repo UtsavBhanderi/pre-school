@@ -1,5 +1,4 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
   MdSchool, MdDashboard, MdFactCheck, MdAssignment, MdForum, MdCampaign,
@@ -8,7 +7,7 @@ import {
 } from "react-icons/md";
 import { IoAnalyticsOutline } from "react-icons/io5";
 import { AuthContext } from "../../context/AuthContext";
-import { API_BASE_URL } from "../../api.js";
+import { createAuthenticatedApi } from "../../api.js";
 import AttendanceEntryPage from "../../components/AttendanceEntryPage";
 import WorkReport from "./TeacherDashboard";
 import TeacherHelp from "../../components/TeacherHelp.jsx";
@@ -18,6 +17,8 @@ import NotificationsBell from "../../components/NotificationsBell.jsx";
 import TeacherCalendar from "../../components/TeacherCalendar.jsx";
 import TeacherReportCards from "../../components/TeacherReportCards.jsx";
 import "../../teacher-workspace.css";
+
+const api = createAuthenticatedApi();
 
 const NAV_GROUPS = [
   {
@@ -215,10 +216,10 @@ export default function TeacherDashboard() {
     setOverviewLoading(true);
     setOverviewError("");
     const results = await Promise.allSettled([
-      axios.get(API_BASE_URL + "/api/dailyWorkReport"),
-      axios.get(API_BASE_URL + "/api/announcements"),
-      axios.get(API_BASE_URL + "/api/school-engagement/staff/messages"),
-      axios.get(API_BASE_URL + "/api/school-engagement/staff/homework"),
+      api.get("/api/dailyWorkReport"),
+      api.get("/api/announcements"),
+      api.get("/api/school-engagement/staff/messages"),
+      api.get("/api/school-engagement/staff/homework"),
     ]);
     let failed = 0;
     if (results[0].status === "fulfilled") setReports(Array.isArray(results[0].value.data) ? results[0].value.data : []);
