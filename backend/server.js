@@ -7,7 +7,7 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const { validateProductionConfig } = require('./utils/productionConfig');
-const { requestSecurityHeaders, createRateLimiter } = require('./middleware/requestSecurity');
+const { requestSecurityHeaders, createRateLimiter, createProductionRateLimiter, ensureDistributedRateLimitIndexes } = require('./middleware/requestSecurity');
 const { getHttpErrorResponse } = require('./utils/httpErrorResponse');
 const { ensureUploadDirectoriesSync, checkUploadStorage } = require('./utils/uploadStorage');
 
@@ -62,20 +62,22 @@ const { isValidNewPassword } = require('./utils/passwordResetTokens');
 app.disable('x-powered-by');
 app.use(requestSecurityHeaders);
 
-// These bounded per-process limits are a baseline defense for public
-// credential/token endpoints. Production deployments must also enforce
-// distributed limits at the reverse proxy, CDN or API gateway.
-const loginRateLimit = createRateLimiter({
+// Production request limits use atomic shared MongoDB counters across API
+// replicas. Local development retains bounded in-memory counters.
+const loginRateLimit = createProductionRateLimiter({
+  namespace: 'auth.login',
   windowMs: 15 * 60 * 1000,
   max: 10,
   message: 'Too many sign-in attempts. Please wait 15 minutes before trying again.',
 });
-const accountRegistrationRateLimit = createRateLimiter({
+const accountRegistrationRateLimit = createProductionRateLimiter({
+  namespace: 'auth.register',
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: 'Too many account-creation attempts. Please try again later.',
 });
-const passwordResetRateLimit = createRateLimiter({
+const passwordResetRateLimit = createProductionRateLimiter({
+  namespace: 'auth.password-recovery',
   windowMs: 60 * 60 * 1000,
   max: 5,
   message: 'Too many password recovery attempts. Please try again in an hour.',
@@ -84,12 +86,14 @@ const passwordResetRateLimit = createRateLimiter({
 // mobile carrier or campus network). Keep a broad IP ceiling and apply the
 // stricter limit to each GR/email + phone combination instead of blocking
 // every family behind the same NAT after five sign-ins.
-const parentAccessIpRateLimit = createRateLimiter({
+const parentAccessIpRateLimit = createProductionRateLimiter({
+  namespace: 'parent-access.ip',
   windowMs: 60 * 60 * 1000,
   max: 120,
   message: 'Too many parent sign-in requests from this network. Please try again later.',
 });
-const parentAccessIdentityRateLimit = createRateLimiter({
+const parentAccessIdentityRateLimit = createProductionRateLimiter({
+  namespace: 'parent-access.identity',
   windowMs: 60 * 60 * 1000,
   max: 5,
   message: 'Too many attempts for these family details. Please wait before trying again or contact the preschool office.',
@@ -264,6 +268,7 @@ async function startServer() {
   }
 
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+  await ensureDistributedRateLimitIndexes(mongoose.connection.db);
   await bootstrapAdminIfConfigured();
   startNotificationDeliveryWorker();
   const port = Number(process.env.PORT) || 5000;

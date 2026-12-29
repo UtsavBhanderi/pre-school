@@ -64,8 +64,8 @@ The backend exposes `GET /api/health` for process liveness and `GET /api/ready` 
 
 - Terminate TLS at the approved load balancer/CDN/reverse proxy and redirect browser traffic to HTTPS.
 - Set `TRUST_PROXY_HOPS` to the exact number of trusted proxy hops. The default `0` is safest for direct connections. An incorrect value can make client IPs spoofable or rate-limit every user behind a shared proxy.
-- The application includes per-process limits for login, password recovery and parent access. These limits are not shared across replicas and reset on process restart. Configure equivalent or stricter **distributed** limits at the CDN, WAF, proxy or API gateway before public traffic.
-- Test allowed CORS origins and rate limits from more than one external network.
+- Production login, account registration, password recovery, parent access, uploads and notification-administration limits use atomic counters in the shared MongoDB database. Counter keys are HMAC-derived with the server JWT secret; raw user, IP and family identifiers are not written to the counter collection. A MongoDB TTL index removes expired buckets. Local development retains bounded in-memory counters. Configure additional **edge** limits at the CDN, WAF or API gateway as defense in depth.
+- Test allowed CORS origins and rate limits from more than one external network and, when multiple backend replicas are deployed, confirm a limit reached through one replica is enforced by the others.
 - Configure the frontend host's CSP/security headers independently of the API headers.
 
 ## 5. Persistent files and media
