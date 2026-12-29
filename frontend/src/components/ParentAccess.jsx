@@ -59,8 +59,8 @@ export default function ParentAccess() {
         identifier: identifier.trim(),
         phone: phone.trim(),
       });
-      if (!response.data?.token) throw new Error("The school could not create a secure parent session.");
-      await setSession(response.data.token);
+      if (!response.data?.user) throw new Error("The school could not create a secure parent session.");
+      await setSession();
       navigate("/parent-portal", { replace: true });
     } catch (error) {
       setErrorMessage(error.response?.data?.message || error.message || "We could not sign you in. Check the GR number/email and registered mobile number.");

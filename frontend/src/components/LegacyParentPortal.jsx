@@ -58,9 +58,7 @@ async function request(path, { method = "GET", data, params } = {}) {
     method,
     data,
     params,
-    headers: {
-      ...(localStorage.getItem("token") ? { "x-auth-token": localStorage.getItem("token") } : {}),
-    },
+    withCredentials: true,
   });
   return response.data;
 }

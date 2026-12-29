@@ -17,12 +17,11 @@ const formatDate = (value) => {
 };
 
 async function request(path, method, data) {
-  const token = localStorage.getItem("token");
   const response = await axios({
     url: API_BASE_URL + path,
     method: method || "GET",
     data,
-    headers: token ? { "x-auth-token": token } : {},
+    withCredentials: true,
   });
   return response.data;
 }
