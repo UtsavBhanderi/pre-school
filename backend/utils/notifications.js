@@ -252,6 +252,44 @@ async function resolveParentUserIdsForStudent(studentId) {
   return parents.map((parent) => String(parent._id));
 }
 
+async function safelySuppressNotificationsForSource({ sourceType, sourceId, reason = 'This school update is no longer active.' } = {}) {
+  const type = String(sourceType || '').trim();
+  const id = String(sourceId || '').trim();
+  const safeReason = String(reason || 'This school update is no longer active.').trim().slice(0, 300);
+  if (!type || !id) return { suppressedCount: 0, emailSuppressedCount: 0 };
+
+  try {
+    const matching = await Notification.find({
+      sourceType: type,
+      sourceId: id,
+      archivedAt: null,
+    }).select('_id').lean();
+    const notificationIds = matching.map((item) => item._id);
+    if (!notificationIds.length) return { suppressedCount: 0, emailSuppressedCount: 0 };
+
+    const now = new Date();
+    const [notificationResult, deliveryResult] = await Promise.all([
+      Notification.updateMany(
+        { _id: { $in: notificationIds }, archivedAt: null },
+        { $set: { archivedAt: now, deliverySuppressedAt: now, deliverySuppressionReason: safeReason } },
+      ),
+      NotificationDelivery.updateMany(
+        { notificationId: { $in: notificationIds }, status: { $in: ['pending', 'processing', 'failed', 'skipped'] } },
+        { $set: { status: 'skipped', lockedAt: null, lastError: safeReason } },
+      ),
+    ]);
+    return {
+      suppressedCount: Number(notificationResult.modifiedCount || 0),
+      emailSuppressedCount: Number(deliveryResult.modifiedCount || 0),
+    };
+  } catch (error) {
+    // Never fail the underlying school workflow because a notification was
+    // already queued; the worker also checks this suppression marker at send time.
+    console.error('Unable to suppress stale notifications:', error?.name || 'notification_suppression_error');
+    return { suppressedCount: 0, emailSuppressedCount: 0, failed: true };
+  }
+}
+
 async function safelyNotifyStudentParents(studentId, options = {}) {
   try {
     const userIds = await resolveParentUserIdsForStudent(studentId);
@@ -282,4 +320,5 @@ module.exports = {
   safelyNotifyUsers,
   resolveParentUserIdsForStudent,
   safelyNotifyStudentParents,
+  safelySuppressNotificationsForSource,
 };
