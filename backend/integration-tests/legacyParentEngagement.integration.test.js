@@ -772,6 +772,53 @@ test('single-school parent engagement supports homework, private messages and po
     process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
   });
 
+  await t.test('the email worker never reclaims a delivery after its final allowed attempt', async () => {
+    const sourceNotification = await Notification.findOne({ userId: parent._id }).select('_id').lean();
+    assert.ok(sourceNotification);
+    const oldLock = new Date(Date.now() - 5 * 60 * 1000);
+    const staleProcessing = await NotificationDelivery.create({
+      notificationId: sourceNotification._id,
+      userId: parent._id,
+      channel: 'email',
+      recipient: parent.email,
+      subject: 'Final attempt already claimed',
+      text: 'This must not be sent again.',
+      status: 'processing',
+      attempts: 1,
+      maxAttempts: 1,
+      lockedAt: oldLock,
+      nextAttemptAt: oldLock,
+      dedupeKey: 'worker-exhausted-processing:' + tag,
+    });
+    const exhaustedPending = await NotificationDelivery.create({
+      notificationId: sourceNotification._id,
+      userId: parent._id,
+      channel: 'email',
+      recipient: parent.email,
+      subject: 'Final attempt already used',
+      text: 'This must not be sent again.',
+      status: 'pending',
+      attempts: 1,
+      maxAttempts: 1,
+      nextAttemptAt: oldLock,
+      dedupeKey: 'worker-exhausted-pending:' + tag,
+    });
+    let sendAttempts = 0;
+    const result = await processOneNotificationEmail({
+      sender: async () => { sendAttempts += 1; return { sent: true }; },
+    });
+    assert.equal(result.processed, false);
+    assert.equal(sendAttempts, 0);
+    const [processingRecord, pendingRecord] = await Promise.all([
+      NotificationDelivery.findById(staleProcessing._id).lean(),
+      NotificationDelivery.findById(exhaustedPending._id).lean(),
+    ]);
+    assert.equal(processingRecord.status, 'failed');
+    assert.equal(pendingRecord.status, 'failed');
+    assert.equal(processingRecord.attempts, 1);
+    assert.equal(pendingRecord.attempts, 1);
+  });
+
   await t.test('parent cannot submit homework for a child outside its saved allow-list', async () => {
     const response = await api('/api/school-engagement/parent/homework/' + homeworkId + '/submissions', {
       token: parentToken, method: 'POST', body: { studentId: String(otherStudent._id), responseText: 'Not my child' },
