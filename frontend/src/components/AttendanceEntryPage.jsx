@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useContext } from "react";
 import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 import { AuthContext } from "../context/AuthContext.jsx";
+
+const api = createAuthenticatedApi();
 
 const AttendanceEntryPage = () => {
   const [students, setStudents] = useState([]);
@@ -18,7 +20,6 @@ const AttendanceEntryPage = () => {
   const [teacherStandard, setTeacherStandard] = useState("");
   const [loadingTeacherScope, setLoadingTeacherScope] = useState(false);
   const { user } = useContext(AuthContext);
-  const linkone = API_BASE_URL;
 
   useEffect(() => {
     if (user?.role !== 'teacher') {
@@ -27,7 +28,7 @@ const AttendanceEntryPage = () => {
     }
     const controller = new AbortController();
     setLoadingTeacherScope(true);
-    axios.get(linkone + '/api/attendance/teacher-class', { signal: controller.signal })
+    api.get('/api/attendance/teacher-class', { signal: controller.signal })
       .then((response) => {
         if (controller.signal.aborted) return;
         const assignedClass = String(response.data?.standard || '').trim();
@@ -64,7 +65,7 @@ const AttendanceEntryPage = () => {
     setStatistics({ present: 0, absent: 0, unmarked: 0 });
     setErrors({});
 
-    axios.get(linkone + "/api/attendance/students", {
+    api.get("/api/attendance/students", {
       params: { standard, date: selectedDate ? formatDate(selectedDate) : undefined },
       signal: controller.signal,
     }).then((response) => {
@@ -177,7 +178,7 @@ const AttendanceEntryPage = () => {
     setPageError("");
     setPageSuccess("");
     try {
-      const response = await axios.post(linkone + "/api/attendance/attendance", {
+      const response = await api.post("/api/attendance/attendance", {
         date: formatDate(selectedDate),
         studentDetails: attendanceData,
       });
