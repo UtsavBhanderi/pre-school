@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 
 
+
+const api = createAuthenticatedApi();
 
 const STANDARDS = [
   "ENG Play Group", "ENG NR.", "ENG JR.", "ENG SR.",
@@ -21,7 +22,7 @@ export default function TeachersEntry() {
     setLoading(true);
     setPageError("");
     try {
-      const response = await axios.get(API_BASE_URL + "/api/dailyWorkReport/all");
+      const response = await api.get("/api/dailyWorkReport/all");
       setReports(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.error("Error fetching teacher work reports:", error);
