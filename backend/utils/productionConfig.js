@@ -100,6 +100,11 @@ function validateProductionConfig(env = process.env) {
     }
   }
 
+  const cookieSameSite = (value(env, 'SESSION_COOKIE_SAME_SITE') || 'lax').toLowerCase();
+  if (!['lax', 'strict', 'none'].includes(cookieSameSite)) {
+    errors.push('SESSION_COOKIE_SAME_SITE must be lax, strict or none.');
+  }
+
   const schoolTimeZone = value(env, 'SCHOOL_TIME_ZONE') || 'Asia/Kolkata';
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: schoolTimeZone });

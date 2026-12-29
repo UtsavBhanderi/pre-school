@@ -99,6 +99,12 @@ test('production configuration requires an external MongoDB endpoint and working
   assert.ok(errors.some((error) => error.includes('EMAIL_FROM')));
 });
 
+test('production configuration validates browser session cookie SameSite policy', () => {
+  assert.deepEqual(validateProductionConfig(validProductionConfig), []);
+  assert.ok(validateProductionConfig({ ...validProductionConfig, SESSION_COOKIE_SAME_SITE: 'cross-site' })
+    .some((error) => error.includes('SESSION_COOKIE_SAME_SITE')));
+});
+
 test('production configuration rejects an invalid school timezone', () => {
   const errors = validateProductionConfig({
     ...validProductionConfig,
