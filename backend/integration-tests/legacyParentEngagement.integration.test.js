@@ -281,12 +281,40 @@ test('single-school parent engagement supports homework, private messages and po
     ]);
     assert.ok(teacherInboxAfterSubmission.data.notifications.some((item) => item.sourceType === 'homework-submission'));
     assert.ok(adminInboxAfterSubmission.data.notifications.some((item) => item.sourceType === 'homework-submission-admin'));
+
+    const identicalResubmission = await api('/api/school-engagement/parent/homework/' + homeworkId + '/submissions', {
+      token: parentToken,
+      method: 'POST',
+      body: { studentId: String(student._id), responseText: 'We practised red, blue and green.' },
+    });
+    assert.equal(identicalResubmission.status, 200);
+    const [teacherInboxAfterIdentical, adminInboxAfterIdentical] = await Promise.all([
+      api('/api/notifications', { token: teacherToken }),
+      api('/api/notifications', { token: adminToken }),
+    ]);
+    assert.equal(teacherInboxAfterIdentical.data.notifications.some((item) => item.sourceType === 'homework-submission-update'), false);
+    assert.equal(adminInboxAfterIdentical.data.notifications.some((item) => item.sourceType === 'homework-submission-admin-update'), false);
+
+    const revisedResponse = 'We practised red, blue and green, and named yellow.';
+    const updatedSubmission = await api('/api/school-engagement/parent/homework/' + homeworkId + '/submissions', {
+      token: parentToken,
+      method: 'POST',
+      body: { studentId: String(student._id), responseText: revisedResponse },
+    });
+    assert.equal(updatedSubmission.status, 200);
+    const [teacherInboxAfterUpdate, adminInboxAfterUpdate] = await Promise.all([
+      api('/api/notifications', { token: teacherToken }),
+      api('/api/notifications', { token: adminToken }),
+    ]);
+    assert.ok(teacherInboxAfterUpdate.data.notifications.some((item) => item.sourceType === 'homework-submission-update' && item.sourceId.startsWith(homeworkId + ':' + String(student._id) + ':')));
+    assert.ok(adminInboxAfterUpdate.data.notifications.some((item) => item.sourceType === 'homework-submission-admin-update' && item.sourceId.startsWith(homeworkId + ':' + String(student._id) + ':')));
+
     const after = await api('/api/school-engagement/parent/homework', { token: parentToken });
     assert.equal(after.data.homework[0].children[0].submitted, true);
-    assert.equal(after.data.homework[0].children[0].responseText, 'We practised red, blue and green.');
+    assert.equal(after.data.homework[0].children[0].responseText, revisedResponse);
 
     // Close the cross-role loop: the assigned class teacher must be able to
-    // review the parent's exact response, while class scoping remains enforced
+    // review the parent's latest response, while class scoping remains enforced
     // by the staff endpoint and its populated child allow-list.
     const teacherReview = await api('/api/school-engagement/staff/homework', { token: teacherToken });
     assert.equal(teacherReview.status, 200);
@@ -297,7 +325,7 @@ test('single-school parent engagement supports homework, private messages and po
       child: 'Aarav Family Child',
       admissionNumber: student.stuNo,
       parent: parent.username,
-      responseText: 'We practised red, blue and green.',
+      responseText: revisedResponse,
       submittedAt: reviewedAssignment.submissions[0].submittedAt,
     });
     assert.ok(reviewedAssignment.submissions[0].submittedAt, 'The teacher review should include the submission time.');
