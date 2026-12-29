@@ -4,7 +4,7 @@ const express = require('express');
 const Announcement = require('../models/Announcement');
 const adminOnly = require('../middleware/adminOnly');
 const { audiencesForAnnouncementRole } = require('../utils/announcementAudience');
-const { safelyNotifyAudience } = require('../utils/notifications');
+const { safelyNotifyAudience, safelySuppressNotificationsForSource } = require('../utils/notifications');
 const router = express.Router();
 
 router.get('/', async (req, res) => {
@@ -89,6 +89,14 @@ router.put('/:id', adminOnly, async (req, res) => {
     const notice = await Announcement.findById(req.params.id);
     if (!notice) return res.status(404).json({ message: 'Notice not found.' });
 
+    const previousValues = {
+      title: notice.title,
+      message: notice.message,
+      audience: notice.audience,
+      priority: notice.priority,
+      startsAt: notice.startsAt,
+      expiresAt: notice.expiresAt,
+    };
     const title = String(req.body?.title ?? notice.title).trim();
     const message = String(req.body?.message ?? notice.message).trim();
     const audience = String(req.body?.audience ?? notice.audience);
@@ -102,8 +110,36 @@ router.put('/:id', adminOnly, async (req, res) => {
     if (!['normal', 'important', 'urgent'].includes(priority)) return res.status(400).json({ message: 'Choose a valid priority.' });
     if (Number.isNaN(startsAt.getTime()) || (expiresAt && Number.isNaN(expiresAt.getTime())) || (expiresAt && expiresAt <= startsAt)) return res.status(400).json({ message: 'Check the notice dates.' });
 
+    const changed = previousValues.title !== title
+      || previousValues.message !== message
+      || previousValues.audience !== audience
+      || previousValues.priority !== priority
+      || new Date(previousValues.startsAt).getTime() !== startsAt.getTime()
+      || (previousValues.expiresAt ? new Date(previousValues.expiresAt).getTime() : null) !== (expiresAt ? expiresAt.getTime() : null);
     Object.assign(notice, { title, message, audience, priority, startsAt, expiresAt });
     await notice.save();
+    if (changed && notice.isActive !== false) {
+      await safelySuppressNotificationsForSource({
+        sourceType: 'announcement',
+        sourceId: String(notice._id),
+        reason: 'This school notice was updated before delivery.',
+      });
+      const targets = audience === 'both' || audience === 'all'
+        ? ['parents', 'teachers']
+        : [audience];
+      for (const target of targets) {
+        await safelyNotifyAudience({
+          audience: target,
+          category: 'announcement',
+          title: 'School notice updated: ' + title,
+          message: message.slice(0, 450),
+          href: target === 'parents' ? '/parent-portal' : '/teacher-dashboard',
+          priority,
+          sourceType: 'announcement-update',
+          sourceId: String(notice._id) + ':' + notice.updatedAt.getTime(),
+        });
+      }
+    }
     return res.json({ message: 'Notice updated.', announcement: notice });
   } catch (error) {
     console.error('Unable to update school notice:', error);
@@ -116,12 +152,38 @@ router.patch('/:id/status', adminOnly, async (req, res) => {
     const mongoose = require('mongoose');
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid notice ID.' });
     if (typeof req.body?.isActive !== 'boolean') return res.status(400).json({ message: 'Choose whether this notice should be active.' });
-    const notice = await Announcement.findByIdAndUpdate(
-      req.params.id,
-      { $set: { isActive: req.body.isActive } },
-      { new: true, runValidators: true }
-    );
+    const notice = await Announcement.findById(req.params.id);
     if (!notice) return res.status(404).json({ message: 'Notice not found.' });
+    const previousActive = notice.isActive !== false;
+    notice.isActive = req.body.isActive;
+    await notice.save();
+    if (previousActive !== notice.isActive) {
+      if (!notice.isActive) {
+        await safelySuppressNotificationsForSource({
+          sourceTypes: ['announcement', 'announcement-update'],
+          sourceId: String(notice._id),
+          sourceIdPrefix: true,
+          reason: 'This school notice was archived before delivery.',
+        });
+      }
+      const targets = notice.audience === 'both' || notice.audience === 'all'
+        ? ['parents', 'teachers']
+        : [notice.audience === 'teachers' ? 'teachers' : 'parents'];
+      for (const target of targets) {
+        await safelyNotifyAudience({
+          audience: target,
+          category: 'announcement',
+          title: notice.isActive ? 'School notice restored' : 'School notice withdrawn',
+          message: notice.isActive
+            ? '"' + notice.title + '" is available again.'
+            : '"' + notice.title + '" has been withdrawn by the school.',
+          href: target === 'parents' ? '/parent-portal' : '/teacher-dashboard',
+          priority: 'important',
+          sourceType: 'announcement-status',
+          sourceId: String(notice._id) + ':' + (notice.isActive ? 'active:' : 'archived:') + notice.updatedAt.getTime(),
+        });
+      }
+    }
     return res.json({ message: notice.isActive ? 'Notice reactivated.' : 'Notice archived.', announcement: notice });
   } catch (error) {
     console.error('Unable to update notice status:', error);
