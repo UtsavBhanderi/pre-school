@@ -1,9 +1,10 @@
 import React, { useCallback, useContext, useEffect, useState } from "react";
-import axios from "axios";
 import { MdAssignment, MdFeedback, MdPoll, MdRefresh, MdSend, MdCampaign } from "react-icons/md";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 import { AuthContext } from "../context/AuthContext.jsx";
 import "../school-communication.css";
+
+const authenticatedApi = createAuthenticatedApi();
 
 const INITIAL_HOMEWORK = { title: "", instructions: "", standard: "all", dueDate: "" };
 const INITIAL_POLL = { question: "", description: "", standard: "all", audience: "parents", options: "", endsAt: "" };
@@ -12,11 +13,10 @@ const dateLabel = (value) => value ? new Intl.DateTimeFormat("en-IN", { day: "2-
 const categories = ["general", "fees", "classroom", "transport", "food", "health", "safety", "staff", "other"];
 
 async function api(path, options = {}) {
-  const response = await axios({
-    url: API_BASE_URL + path,
+  const response = await authenticatedApi({
+    url: path,
     method: options.method || "GET",
     data: options.data,
-    withCredentials: true,
   });
   return response.data;
 }
