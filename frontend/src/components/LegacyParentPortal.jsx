@@ -1,5 +1,4 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import axios from "axios";
 import {
   MdSchool, MdDashboard, MdPeople, MdFactCheck, MdCurrencyRupee,
   MdCampaign, MdCalendarMonth, MdAssessment, MdRefresh, MdLogout,
@@ -8,11 +7,13 @@ import {
   MdOutlineAccountCircle, MdForum, MdMenu, MdPoll,
 } from "react-icons/md";
 import { AuthContext } from "../context/AuthContext.jsx";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 import "../legacy-parent-portal.css";
 import "../parent-engagement.css";
 import ParentEngagement from "./ParentEngagement.jsx";
 import NotificationsBell from "./NotificationsBell.jsx";
+
+const api = createAuthenticatedApi();
 
 const PARENT_NAV = [
   { id: "overview", label: "Home", title: "Family overview", Icon: MdDashboard },
@@ -53,12 +54,11 @@ const money = (value) => new Intl.NumberFormat("en-IN", {
 const getInitials = (name) => String(name || "Child").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
 async function request(path, { method = "GET", data, params } = {}) {
-  const response = await axios({
-    url: API_BASE_URL + path,
+  const response = await api({
+    url: path,
     method,
     data,
     params,
-    withCredentials: true,
   });
   return response.data;
 }
