@@ -4,11 +4,21 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Event = require('../models/Calendar');
 const { validateCalendarEvent } = require('../utils/calendarEventValidation');
-const { safelyNotifyAudience } = require('../utils/notifications');
+const { safelyNotifyAudience, safelySuppressNotificationsForSource } = require('../utils/notifications');
 
 const router = express.Router();
 
 const notifyCalendarAudience = async (event, { kind = 'created', eventVersion = '' } = {}) => {
+  if (kind !== 'created') {
+    await safelySuppressNotificationsForSource({
+      sourceTypes: ['calendar-event-created', 'calendar-event-updated'],
+      sourceId: String(event._id),
+      sourceIdPrefix: true,
+      reason: kind === 'cancelled'
+        ? 'This calendar event was cancelled.'
+        : 'This calendar event was updated.',
+    });
+  }
   const audience = ['all', 'parents', 'teachers'].includes(event.audience) ? event.audience : 'all';
   const roles = audience === 'all' ? ['parents', 'teachers'] : [audience];
   const standards = Array.isArray(event.standards) && event.standards.length

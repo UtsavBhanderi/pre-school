@@ -167,6 +167,19 @@ test('single-school calendar events respect parent and teacher visibility while 
     assert.equal(updated.status, 200);
     assert.equal(updated.data.audience, 'teachers');
 
+    const [parentInboxAfterAudienceChange, teacherInboxAfterAudienceChange] = await Promise.all([
+      api('/api/notifications', { role: 'parent' }),
+      api('/api/notifications', { role: 'teacher' }),
+    ]);
+    assert.ok(!parentInboxAfterAudienceChange.data.notifications.some((item) =>
+      item.category === 'calendar_event' && item.message.includes('Parents only')
+    ), 'The old audience should not retain a stale event notification after visibility changes.');
+    assert.ok(teacherInboxAfterAudienceChange.data.notifications.some((item) =>
+      item.category === 'calendar_event'
+      && item.sourceType === 'calendar-event-updated'
+      && item.message.includes('Parents only')
+    ));
+
     const refreshedParents = await api('/api/parent-portal/calendar', { role: 'parent', params: calendarParams });
     const refreshedTeachers = await api('/api/teacher-portal/calendar', { role: 'teacher', params: calendarParams });
     assert.ok(refreshedParents.data.events.every((event) => event.title !== 'Parents only'));
@@ -190,8 +203,31 @@ test('single-school calendar events respect parent and teacher visibility while 
     assert.ok(refreshedAfterDragParents.data.events.every((event) => event.title !== 'Parents only'));
     assert.ok(refreshedAfterDragTeachers.data.events.some((event) => event.title === 'Parents only'));
 
+    const teacherInboxAfterDrag = await api('/api/notifications', { role: 'teacher' });
+    const activeUpdateAlerts = teacherInboxAfterDrag.data.notifications.filter((item) =>
+      item.category === 'calendar_event'
+      && item.sourceType === 'calendar-event-updated'
+      && item.message.includes('Parents only')
+    );
+    assert.equal(activeUpdateAlerts.length, 1, 'A new calendar version should replace the previous update alert.');
+
     const refreshedAdmin = await api('/api/events', { role: 'admin' });
     assert.equal(refreshedAdmin.data.length, 5);
+
+    const deleted = await api('/api/events/' + parentOnly._id, { role: 'admin', method: 'DELETE' });
+    assert.equal(deleted.status, 200);
+    const teacherInboxAfterCancellation = await api('/api/notifications', { role: 'teacher' });
+    assert.ok(teacherInboxAfterCancellation.data.notifications.some((item) =>
+      item.category === 'calendar_event'
+      && item.sourceType === 'calendar-event-cancelled'
+      && item.title === 'School event cancelled'
+      && item.message.includes('Parents only')
+    ));
+    assert.ok(!teacherInboxAfterCancellation.data.notifications.some((item) =>
+      item.category === 'calendar_event'
+      && item.sourceType === 'calendar-event-updated'
+      && item.message.includes('Parents only')
+    ), 'The cancellation alert should replace the previous event update alert.');
   });
 
   await t.test('a parent cannot read the teacher calendar endpoint or administer events', async () => {
