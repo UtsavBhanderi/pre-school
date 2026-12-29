@@ -6,7 +6,7 @@ const ReportCard = require('../models/ReportCard');
 const Student = require('../models/Student');
 const Subject = require('../models/Subject');
 const { validateReportTemplate } = require('../utils/reportTemplateValidation');
-const { safelyNotifyAudience } = require('../utils/notifications');
+const { resolveParentUserIdsForStudent, safelyNotifyUsers } = require('../utils/notifications');
 
 const router = express.Router();
 
@@ -94,14 +94,25 @@ router.post('/:id/publish', async (req, res) => {
   try {
     const report = await ReportCard.findById(req.params.id);
     if (!report) return res.status(404).json({ message: 'Report template not found.' });
-    const completedCount = await Student.countDocuments({ 'marks.reportId': report._id });
-    if (!completedCount) return res.status(409).json({ message: 'Save at least one student report before publishing.' });
+    const completedStudents = await Student.find({
+      _id: { $in: Array.isArray(report.students) ? report.students : [] },
+      standard: report.standard,
+      status: { $ne: 'withdrawn' },
+      'marks.reportId': report._id,
+      $or: [{ organizationId: null }, { organizationId: { $exists: false } }],
+    }).select('_id').lean();
+    if (!completedStudents.length) return res.status(409).json({ message: 'Save at least one active student report before publishing.' });
+
     report.publishedAt = new Date();
     report.publishedBy = req.user?._id || null;
     await report.save();
-    await safelyNotifyAudience({
-      audience: 'parents',
-      standard: report.standard,
+
+    const parentIdsByStudent = await Promise.all(
+      completedStudents.map((student) => resolveParentUserIdsForStudent(student._id))
+    );
+    const parentUserIds = [...new Set(parentIdsByStudent.flat())];
+    await safelyNotifyUsers({
+      userIds: parentUserIds,
       category: 'report_card',
       title: 'Report card published: ' + report.reportName,
       message: 'Your child’s ' + report.reportName + ' is now available in the parent portal.',
