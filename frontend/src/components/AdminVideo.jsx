@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { API_BASE_URL, createAuthenticatedApi } from "../api.js";
+
+const api = createAuthenticatedApi();
 
 const resolveResourceUrl = (resource, baseUrl) => {
   const candidate = resource?.url || resource?.filePath || "";
@@ -38,7 +39,7 @@ const AdminVideo = () => {
 
   useEffect(() => {
     let active = true;
-    axios.get(linkone + "/api/videos")
+    api.get("/api/videos")
       .then((response) => {
         if (active) setVideos(Array.isArray(response.data) ? response.data : []);
       })
@@ -90,12 +91,12 @@ const AdminVideo = () => {
     try {
       let response;
       if (editingVideo) {
-        response = await axios.put(
-          `${linkone}/api/videos/${editingVideo._id}`,
+        response = await api.put(
+          `/api/videos/${editingVideo._id}`,
           form
         );
       } else {
-        response = await axios.post(`${linkone}` + "/api/videos", form);
+        response = await api.post("/api/videos", form);
       }
       setVideos((prevVideos) => {
         const existingIndex = prevVideos.findIndex(
@@ -144,7 +145,7 @@ const AdminVideo = () => {
     if (deletingId) return;
     setDeletingId(id); setPageError(""); setPageSuccess("");
     try {
-      await axios.delete(`${linkone}/api/videos/${id}`);
+      await api.delete(`/api/videos/${id}`);
       setVideos((previous) => previous.filter((video) => video._id !== id));
       setConfirmDeleteId("");
       setPageSuccess("Video resource deleted.");
