@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 import { format } from "date-fns";
+
+const api = createAuthenticatedApi();
 
 const AttendancePage = () => {
   const [attendanceData, setAttendanceData] = useState([]);
@@ -16,7 +18,6 @@ const AttendancePage = () => {
   const [savingStatus, setSavingStatus] = useState(false);
   const [pageError, setPageError] = useState("");
   const [loadingRecords, setLoadingRecords] = useState(true);
-  const linkone = API_BASE_URL;
 
   // Fetch attendance data on mount and when date or standard changes
   useEffect(() => {
@@ -37,8 +38,8 @@ const AttendancePage = () => {
       if (stuNo) params.stuNo = stuNo;
       if (status) params.status = status;
 
-      const response = await axios.get(
-        `${linkone}` + "/api/attendance/attendances",
+      const response = await api.get(
+        "/api/attendance/attendances",
         {
           params,
           signal,
@@ -94,8 +95,8 @@ const AttendancePage = () => {
     setSavingStatus(true);
     setPageError("");
     try {
-      await axios.put(
-        `${linkone}/api/attendance/attendances/${attendanceId}/student/${studentId}`,
+      await api.put(
+        `/api/attendance/attendances/${attendanceId}/student/${studentId}`,
         { status: editDraft.status, reason: editDraft.status === "absent" ? editDraft.reason.trim() : "" }
       );
       setEditingStatus({});
