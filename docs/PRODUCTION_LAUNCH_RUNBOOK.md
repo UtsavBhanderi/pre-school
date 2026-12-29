@@ -56,6 +56,7 @@ Parent access in this release matches a child's GR/admission number (or register
 - Restrict database network access to the backend service and approved operators. Use a database account with only the privileges required by the application.
 - Keep credentials in the hosting provider's secret store. Do not expose `MONGO_URI` to the browser.
 - Confirm the database deployment supports the MongoDB version range supported by the installed Mongoose 9 / MongoDB Node.js Driver 7.9 dependency line.
+- Use a MongoDB replica set or sharded cluster, not a standalone server. Student deletion uses multi-document transactions so the student record and an unpaid fee schedule cannot be partially deleted; the integration suite also runs against a replica set.
 - Keep a separate staging database/deployment for restore rehearsals and release testing.
 
 The backend exposes `GET /api/health` for process liveness and `GET /api/ready` for database readiness. Configure the hosting platform/load balancer to route traffic only when `/api/ready` returns HTTP 200.
