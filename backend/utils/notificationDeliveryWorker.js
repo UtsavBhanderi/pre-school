@@ -5,7 +5,13 @@ const NotificationDelivery = require('../models/NotificationDelivery');
 const Notification = require('../models/Notification');
 const NotificationPreference = require('../models/NotificationPreference');
 const User = require('../models/User');
-const { isNotificationEmailEnabled, isValidEmailAddress, sendNotificationEmail } = require('./notificationEmail');
+const {
+  isNotificationEmailEnabled,
+  isValidEmailAddress,
+  getSmtpConfiguration,
+  buildNotificationEmail,
+  sendNotificationEmail,
+} = require('./notificationEmail');
 
 const LOCK_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_BACKOFF_MS = 60 * 60 * 1000;
@@ -54,6 +60,126 @@ function startLeaseHeartbeat(DeliveryModel, deliveryId, lockToken, intervalMs) {
   }, intervalMs);
   timer.unref?.();
   return () => clearInterval(timer);
+}
+
+async function reconcileMissingNotificationEmailDeliveries(options = {}) {
+  const models = options.models || {};
+  const NotificationModel = models.Notification || Notification;
+  const DeliveryModel = models.NotificationDelivery || NotificationDelivery;
+  const UserModel = models.User || User;
+  const PreferenceModel = models.NotificationPreference || NotificationPreference;
+  const emailHelpers = options.emailHelpers || {};
+  const emailEnabled = emailHelpers.isNotificationEmailEnabled || isNotificationEmailEnabled;
+  const validEmail = emailHelpers.isValidEmailAddress || isValidEmailAddress;
+  const smtpConfiguration = emailHelpers.getSmtpConfiguration || getSmtpConfiguration;
+  const buildEmail = emailHelpers.buildNotificationEmail || buildNotificationEmail;
+  const logger = options.logger || console;
+  const now = options.now instanceof Date ? options.now : new Date();
+  const batchSize = Math.max(1, Math.min(200, Number(options.batchSize) || 50));
+
+  try {
+    // Only records created with the explicit email-delivery marker are
+    // considered. Older in-app notifications are never retroactively emailed.
+    const notifications = await NotificationModel.find({
+      emailDeliveryRequested: true,
+      emailDeliveryQueuedAt: null,
+      deliverySuppressedAt: null,
+    }).sort({ createdAt: 1, _id: 1 }).limit(batchSize).lean();
+
+    if (!notifications.length) {
+      return { examinedCount: 0, queuedCount: 0, skippedCount: 0 };
+    }
+
+    const userIds = [...new Set(notifications.map((item) => String(item.userId)))];
+    const [users, preferences] = await Promise.all([
+      UserModel.find({ _id: { $in: userIds } }).select('_id email status').lean(),
+      PreferenceModel.find({ userId: { $in: userIds } }).select('userId emailEnabled').lean(),
+    ]);
+    const userById = new Map(users.map((item) => [String(item._id), item]));
+    const preferenceByUser = new Map(preferences.map((item) => [String(item.userId), item]));
+    const schoolEmailEnabled = emailEnabled();
+    const smtpConfigured = Boolean(smtpConfiguration().configured);
+
+    const deliveryOperations = notifications.map((notification) => {
+      const user = userById.get(String(notification.userId));
+      const preference = preferenceByUser.get(String(notification.userId));
+      const email = String(user?.email || '').trim().toLowerCase();
+      const emailValid = validEmail(email);
+      const emailCopy = buildEmail({
+        title: notification.title,
+        message: notification.message,
+        href: notification.href || '',
+      });
+      let status = 'pending';
+      let reason = '';
+
+      if (!user) {
+        status = 'skipped';
+        reason = 'Recipient account no longer exists.';
+      } else if (user.status === 'suspended') {
+        status = 'skipped';
+        reason = 'Recipient account has been suspended.';
+      } else if (!schoolEmailEnabled) {
+        status = 'skipped';
+        reason = 'School email notifications are disabled.';
+      } else if (preference?.emailEnabled === false) {
+        status = 'skipped';
+        reason = 'This user has disabled email notifications.';
+      } else if (!emailValid) {
+        status = 'skipped';
+        reason = 'This account does not have a valid email address.';
+      } else if (!smtpConfigured) {
+        status = 'skipped';
+        reason = 'SMTP is not fully configured.';
+      }
+
+      const delivery = {
+        notificationId: notification._id,
+        userId: notification.userId,
+        channel: 'email',
+        recipient: emailValid ? email : '',
+        subject: emailCopy.subject,
+        text: emailCopy.text,
+        html: emailCopy.html,
+        status,
+        nextAttemptAt: notification.availableAt || now,
+        lastError: reason,
+        dedupeKey: 'email:' + String(notification._id),
+      };
+      return {
+        updateOne: {
+          filter: { dedupeKey: delivery.dedupeKey },
+          update: { $setOnInsert: delivery },
+          upsert: true,
+        },
+      };
+    });
+
+    await DeliveryModel.bulkWrite(deliveryOperations, { ordered: false });
+    const deliveryRows = await DeliveryModel.find({
+      notificationId: { $in: notifications.map((item) => item._id) },
+      channel: 'email',
+    }).select('notificationId').lean();
+    const queuedNotificationIds = [...new Set(deliveryRows.map((item) => String(item.notificationId)))];
+
+    if (queuedNotificationIds.length) {
+      await NotificationModel.updateMany({
+        _id: { $in: queuedNotificationIds },
+        emailDeliveryQueuedAt: null,
+      }, { $set: { emailDeliveryQueuedAt: now } });
+    }
+
+    return {
+      examinedCount: notifications.length,
+      queuedCount: queuedNotificationIds.length,
+      skippedCount: deliveryOperations.filter((operation) =>
+        operation.updateOne.update.$setOnInsert.status === 'skipped'
+      ).length,
+    };
+  } catch (error) {
+    logger.error('Unable to recover missing notification email deliveries:', error?.name || 'notification_email_recovery_error');
+    return { examinedCount: 0, queuedCount: 0, skippedCount: 0, failed: true };
+  }
 }
 
 async function processOneNotificationEmail(options = {}) {
@@ -212,6 +338,15 @@ async function processOneNotificationEmail(options = {}) {
 }
 
 async function processNotificationEmailBatch({ batchSize = 10, ...options } = {}) {
+  if (options.reconcileMissing !== false) {
+    await reconcileMissingNotificationEmailDeliveries({
+      models: options.models,
+      emailHelpers: options.emailHelpers,
+      batchSize: options.reconcileBatchSize || 50,
+      now: options.now,
+      logger: options.logger,
+    });
+  }
   const results = [];
   for (let index = 0; index < Math.max(1, Math.min(50, Number(batchSize) || 10)); index += 1) {
     const result = await processOneNotificationEmail(options);
@@ -240,6 +375,7 @@ function startNotificationDeliveryWorker({ intervalMs = 15000, logger = console 
 
 module.exports = {
   retryDelayMs,
+  reconcileMissingNotificationEmailDeliveries,
   processOneNotificationEmail,
   processNotificationEmailBatch,
   startNotificationDeliveryWorker,

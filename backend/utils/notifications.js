@@ -129,6 +129,7 @@ async function createNotificationsForUsers({
     sourceId: String(sourceId || '').slice(0, 120),
     dedupeKey: key,
     availableAt: availableAt instanceof Date && !Number.isNaN(availableAt.getTime()) ? availableAt : new Date(),
+    emailDeliveryRequested: emailDelivery !== false,
     metadata: metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {},
   };
 
@@ -147,7 +148,7 @@ async function createNotificationsForUsers({
     const insertedUserIds = insertedIndexes
       .filter((index) => Number.isInteger(index) && ids[index])
       .map((index) => ids[index]);
-    if (emailDelivery && insertedUserIds.length) {
+    if (emailDelivery !== false && insertedUserIds.length) {
       const [createdNotifications, users, preferences] = await Promise.all([
         Notification.find({ userId: { $in: insertedUserIds }, dedupeKey: key }).select('_id userId').lean(),
         User.find({ _id: { $in: insertedUserIds } }).select('_id email').lean(),
@@ -202,6 +203,10 @@ async function createNotificationsForUsers({
       if (deliveryOperations.length) {
         const deliveryResult = await NotificationDelivery.bulkWrite(deliveryOperations, { ordered: false });
         emailQueuedCount = Number(deliveryResult.upsertedCount || 0);
+        await Notification.updateMany(
+          { _id: { $in: createdNotifications.map((item) => item._id) }, emailDeliveryQueuedAt: null },
+          { $set: { emailDeliveryQueuedAt: new Date() } },
+        );
       }
     }
   } catch (error) {

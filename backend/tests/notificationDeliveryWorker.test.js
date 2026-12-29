@@ -144,3 +144,120 @@ test('a delivery whose lease was replaced before SMTP is not sent', async () => 
   assert.equal(sendCount, 0);
   assert.equal(state.lockToken, 'replacement-worker-token');
 });
+
+function makeQueueRecoveryModels(notifications, users, preferences) {
+  const state = { operations: [], updatedNotificationIds: [] };
+  const query = (items) => ({
+    sort() { return this; },
+    limit() { return this; },
+    select() { return this; },
+    lean: async () => items,
+  });
+  return {
+    state,
+    models: {
+      Notification: {
+        find: (filter) => {
+          assert.equal(filter.emailDeliveryRequested, true);
+          assert.equal(filter.emailDeliveryQueuedAt, null);
+          assert.equal(filter.deliverySuppressedAt, null);
+          return query(notifications);
+        },
+        updateMany: async (filter, update) => {
+          state.updatedNotificationIds = filter._id.$in;
+          state.markerUpdate = update.$set.emailDeliveryQueuedAt;
+          return { modifiedCount: state.updatedNotificationIds.length };
+        },
+      },
+      NotificationDelivery: {
+        bulkWrite: async (operations) => {
+          state.operations = operations;
+          return { upsertedCount: operations.length };
+        },
+        find: () => query(state.operations.map((operation) => ({
+          notificationId: operation.updateOne.update.$setOnInsert.notificationId,
+        }))),
+      },
+      User: { find: () => query(users) },
+      NotificationPreference: { find: () => query(preferences) },
+    },
+  };
+}
+
+test('notification email queue recovery reconstructs missing jobs without overriding opt-outs', async () => {
+  const { reconcileMissingNotificationEmailDeliveries } = require('../utils/notificationDeliveryWorker');
+  const now = new Date('2026-12-29T10:00:00.000Z');
+  const candidates = [
+    {
+      _id: 'notification-ready',
+      userId: 'user-ready',
+      title: 'School update',
+      message: 'A new school update is available.',
+      href: '/parent-portal',
+      availableAt: now,
+    },
+    {
+      _id: 'notification-opted-out',
+      userId: 'user-opted-out',
+      title: 'School update',
+      message: 'A second update is available.',
+      href: '/parent-portal',
+      availableAt: now,
+    },
+  ];
+  const { models, state } = makeQueueRecoveryModels(candidates, [
+    { _id: 'user-ready', email: 'parent@example.test', status: 'active' },
+    { _id: 'user-opted-out', email: 'opted-out@example.test', status: 'active' },
+  ], [
+    { userId: 'user-opted-out', emailEnabled: false },
+  ]);
+
+  const result = await reconcileMissingNotificationEmailDeliveries({
+    now,
+    models,
+    emailHelpers: {
+      isNotificationEmailEnabled: () => true,
+      getSmtpConfiguration: () => ({ configured: true }),
+      isValidEmailAddress: (email) => email.includes('@'),
+      buildNotificationEmail: ({ title, message }) => ({
+        subject: 'School update: ' + title,
+        text: message,
+        html: '<p>' + message + '</p>',
+      }),
+    },
+  });
+
+  assert.deepEqual(result, { examinedCount: 2, queuedCount: 2, skippedCount: 1 });
+  const deliveries = state.operations.map((operation) => operation.updateOne.update.$setOnInsert);
+  const ready = deliveries.find((item) => item.notificationId === 'notification-ready');
+  const optedOut = deliveries.find((item) => item.notificationId === 'notification-opted-out');
+  assert.equal(ready.status, 'pending');
+  assert.equal(ready.recipient, 'parent@example.test');
+  assert.equal(optedOut.status, 'skipped');
+  assert.equal(optedOut.lastError, 'This user has disabled email notifications.');
+  assert.equal(state.updatedNotificationIds.length, 2);
+  assert.equal(state.markerUpdate.getTime(), now.getTime());
+});
+
+test('notification email queue recovery does not recreate records already marked as email opt-out', async () => {
+  const { reconcileMissingNotificationEmailDeliveries } = require('../utils/notificationDeliveryWorker');
+  let queryFilter;
+  const models = {
+    Notification: {
+      find: (filter) => {
+        queryFilter = filter;
+        return {
+          sort() { return this; },
+          limit() { return this; },
+          lean: async () => [],
+        };
+      },
+    },
+    NotificationDelivery: {},
+    User: {},
+    NotificationPreference: {},
+  };
+  const result = await reconcileMissingNotificationEmailDeliveries({ models });
+  assert.deepEqual(result, { examinedCount: 0, queuedCount: 0, skippedCount: 0 });
+  assert.equal(queryFilter.emailDeliveryRequested, true);
+});
