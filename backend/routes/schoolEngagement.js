@@ -204,6 +204,8 @@ router.post('/parent/homework/:id/submissions', async (req, res) => {
     const existing = assignment.submissions.find((item) =>
       String(item.studentId) === studentId && String(item.parentUserId) === String(req.user._id)
     );
+    const isNewSubmission = !existing;
+    const responseChanged = isNewSubmission || String(existing.responseText || '') !== responseText;
     if (existing) {
       existing.responseText = responseText;
       existing.submittedAt = new Date();
@@ -211,28 +213,37 @@ router.post('/parent/homework/:id/submissions', async (req, res) => {
       assignment.submissions.push({ studentId, parentUserId: req.user._id, responseText, submittedAt: new Date() });
     }
     await assignment.save();
-    if (!existing) {
+
+    if (responseChanged) {
+      const submissionSourceId = String(assignment._id) + ':' + String(child._id) + ':' + String(req.user._id);
+      const updateVersion = isNewSubmission ? '' : ':' + Date.now();
+      const title = isNewSubmission ? 'Homework response received' : 'Homework response updated';
+      const message = isNewSubmission
+        ? displayName(child) + ' submitted a response for ' + assignment.title + '.'
+        : displayName(child) + ' updated the homework response for ' + assignment.title + '.';
       await safelyNotifyAudience({
         audience: 'teachers',
         standard: String(child.standard || '').trim() || 'all',
         category: 'homework',
-        title: 'Homework response received',
-        message: displayName(child) + ' submitted a response for ' + assignment.title + '.',
+        title,
+        message,
         href: '/teacher-dashboard',
-        sourceType: 'homework-submission',
-        sourceId: String(assignment._id) + ':' + String(child._id) + ':' + String(req.user._id),
+        sourceType: isNewSubmission ? 'homework-submission' : 'homework-submission-update',
+        sourceId: submissionSourceId + updateVersion,
       });
       await safelyNotifyAudience({
         audience: 'admins',
         category: 'homework',
-        title: 'Homework response received',
-        message: displayName(child) + ' submitted a response for ' + assignment.title + '.',
+        title,
+        message,
         href: '/dashboard/communications',
-        sourceType: 'homework-submission-admin',
-        sourceId: String(assignment._id) + ':' + String(child._id) + ':' + String(req.user._id),
+        sourceType: isNewSubmission ? 'homework-submission-admin' : 'homework-submission-admin-update',
+        sourceId: submissionSourceId + updateVersion,
       });
     }
-    return res.json({ message: existing ? 'Homework response updated.' : 'Homework marked as completed.' });
+    return res.json({
+      message: isNewSubmission ? 'Homework marked as completed.' : (responseChanged ? 'Homework response updated.' : 'Homework response is already up to date.'),
+    });
   } catch (error) {
     console.error('Unable to save parent homework response:', error?.name || 'homework_submission_error');
     return res.status(503).json({ message: 'Your homework response could not be saved.' });
