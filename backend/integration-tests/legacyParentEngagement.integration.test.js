@@ -118,6 +118,16 @@ test('single-school parent engagement supports homework, private messages and po
       href: '/parent-portal',
       dedupeKey: 'archive-read-state:' + tag,
     });
+    const pendingDelivery = await NotificationDelivery.create({
+      notificationId: notification._id,
+      userId: parent._id,
+      channel: 'email',
+      recipient: parent.email,
+      subject: 'Archive cancellation test',
+      text: 'This queued email should be cancelled.',
+      status: 'pending',
+      dedupeKey: 'archive-read-state-email:' + tag,
+    });
     assert.equal(notification.readAt, null);
 
     const archivedResponse = await api('/api/notifications/' + notification._id + '/archive', {
@@ -135,6 +145,10 @@ test('single-school parent engagement supports homework, private messages and po
     const persisted = await Notification.findById(notification._id).lean();
     assert.ok(persisted.archivedAt);
     assert.ok(persisted.readAt);
+    const cancelledDelivery = await NotificationDelivery.findById(pendingDelivery._id).lean();
+    assert.equal(cancelledDelivery.status, 'skipped');
+    assert.equal(cancelledDelivery.lockToken, '');
+    assert.match(cancelledDelivery.lastError, /archived before email delivery/i);
   });
 
   let homeworkId;
@@ -875,6 +889,58 @@ test('single-school parent engagement supports homework, private messages and po
     assert.ok(homeworkCategory.data.notifications.every((item) => item.category === 'homework'));
     const archived = await api('/api/notifications?archived=true', { token: parentToken });
     assert.ok(archived.data.notifications.some((item) => item.id === homeworkAlert.id));
+  });
+
+  await t.test('admin can retry an email skipped while school-wide delivery was disabled', async () => {
+    const smtpKeys = [
+      'NOTIFICATION_EMAIL_ENABLED', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE',
+      'EMAIL_USER', 'EMAIL_PASS', 'EMAIL_FROM',
+    ];
+    const previousValues = Object.fromEntries(smtpKeys.map((key) => [key, process.env[key]]));
+    process.env.NOTIFICATION_EMAIL_ENABLED = 'true';
+    process.env.SMTP_HOST = 'smtp.example.test';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_SECURE = 'false';
+    process.env.EMAIL_USER = 'school@example.test';
+    process.env.EMAIL_PASS = 'integration-test-password';
+    process.env.EMAIL_FROM = 'Blooming Buds <school@example.test>';
+
+    try {
+      const notification = await Notification.create({
+        userId: admin._id,
+        category: 'system',
+        title: 'Previously disabled email',
+        message: 'School email notifications were enabled after this alert was created.',
+        href: '/dashboard/notification-delivery',
+        dedupeKey: 'school-email-disabled-retry:' + tag,
+      });
+      const delivery = await NotificationDelivery.create({
+        notificationId: notification._id,
+        userId: admin._id,
+        channel: 'email',
+        recipient: admin.email,
+        subject: 'Previously disabled email',
+        text: 'This notification is eligible for an administrator retry.',
+        status: 'skipped',
+        lastError: 'School email notifications are disabled.',
+        dedupeKey: 'school-email-disabled-retry-email:' + tag,
+      });
+      const retry = await api('/api/notifications/deliveries/' + delivery._id + '/retry', {
+        token: adminToken,
+        method: 'PATCH',
+        body: {},
+      });
+      assert.equal(retry.status, 200);
+      const saved = await NotificationDelivery.findById(delivery._id).lean();
+      assert.equal(saved.status, 'pending');
+      assert.equal(saved.manualRetries, 1);
+      assert.equal(saved.lastError, '');
+    } finally {
+      for (const key of smtpKeys) {
+        if (previousValues[key] === undefined) delete process.env[key];
+        else process.env[key] = previousValues[key];
+      }
+    }
   });
 
   await t.test('email delivery rechecks opt-outs immediately before sending and records success', async () => {
