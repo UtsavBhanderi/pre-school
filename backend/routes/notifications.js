@@ -286,6 +286,18 @@ router.patch('/:id/archive', async (req, res) => {
       }, { new: true }).lean();
     }
     if (!item) return res.status(404).json({ message: 'Notification not found.' });
+    await NotificationDelivery.updateMany({
+      notificationId: item._id,
+      channel: 'email',
+      status: { $in: ['pending', 'processing', 'failed', 'skipped'] },
+    }, {
+      $set: {
+        status: 'skipped',
+        lockedAt: null,
+        lockToken: '',
+        lastError: 'The in-app notification was archived before email delivery.',
+      },
+    });
     return res.json({ message: 'Notification archived.' });
   } catch (error) {
     console.error('Unable to archive notification:', error?.name || 'notification_archive_error');
