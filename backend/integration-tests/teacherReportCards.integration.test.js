@@ -200,6 +200,12 @@ test('teachers can prepare only their assigned class report cards and saved resu
     assert.equal(saved.data.total, 35);
     assert.equal(saved.data.percentage, 17.5);
 
+    const beforePublishInbox = await api('/api/notifications', { role: 'parent' });
+    assert.equal(beforePublishInbox.status, 200);
+    assert.equal(beforePublishInbox.data.notifications.some((item) =>
+      item.category === 'report_card' && item.sourceType === 'published-report-card-result'
+    ), false, 'Unpublished report results must not trigger parent alerts.');
+
     // Parent visibility is administrator-controlled: publishing is required
     // before linked families can view teacher-entered results.
     const publication = await api('/api/reportCard/' + classReport._id + '/publish', {
@@ -208,6 +214,19 @@ test('teachers can prepare only their assigned class report cards and saved resu
     });
     assert.equal(publication.status, 200);
     assert.ok(publication.data.report.publishedAt);
+
+    const parentInbox = await api('/api/notifications', { role: 'parent' });
+    assert.ok(parentInbox.data.notifications.some((item) =>
+      item.category === 'report_card'
+      && item.sourceType === 'published-report-card'
+      && item.sourceId.startsWith(String(classReport._id))
+    ));
+    const parentWithoutResultsInbox = await api('/api/notifications', { role: 'otherParent' });
+    assert.equal(parentWithoutResultsInbox.data.notifications.some((item) =>
+      item.category === 'report_card'
+      && item.sourceType === 'published-report-card'
+      && item.sourceId.startsWith(String(classReport._id))
+    ), false, 'Families without a saved result must not receive a report-available alert.');
 
     const parentReports = await api('/api/parent-portal/reports', { role: 'parent' });
     assert.equal(parentReports.status, 200);
@@ -266,6 +285,17 @@ test('teachers can prepare only their assigned class report cards and saved resu
     });
     assert.equal(updated.status, 200);
     assert.equal(updated.data.total, 36);
+    const updatedParentInbox = await api('/api/notifications', { role: 'parent' });
+    assert.ok(updatedParentInbox.data.notifications.some((item) =>
+      item.category === 'report_card'
+      && item.sourceType === 'published-report-card-result'
+      && item.sourceId.startsWith(String(classReport._id) + ':' + String(child._id) + ':')
+    ), 'Editing a published report must notify the linked family.');
+    const otherFamilyInbox = await api('/api/notifications', { role: 'otherParent' });
+    assert.equal(otherFamilyInbox.data.notifications.some((item) =>
+      item.sourceType === 'published-report-card-result'
+      && item.sourceId.startsWith(String(classReport._id) + ':' + String(child._id) + ':')
+    ), false, 'A different family must not receive another child’s result alert.');
     const savedChild = await Student.findById(child._id).lean();
     const matchingResults = savedChild.marks.filter((item) => String(item.reportId) === String(classReport._id));
     assert.equal(matchingResults.length, 1);
@@ -284,6 +314,12 @@ test('teachers can prepare only their assigned class report cards and saved resu
       },
     });
     assert.equal(savedClassmate.status, 200);
+    const classmateParentInbox = await api('/api/notifications', { role: 'otherParent' });
+    assert.ok(classmateParentInbox.data.notifications.some((item) =>
+      item.category === 'report_card'
+      && item.sourceType === 'published-report-card-result'
+      && item.sourceId.startsWith(String(classReport._id) + ':' + String(classmate._id) + ':')
+    ), 'A result added after publication must notify only that child’s linked family.');
     const firstFamily = await api('/api/parent-portal/reports', { role: 'parent' });
     assert.equal(firstFamily.status, 200);
     assert.equal(firstFamily.data.reports.length, 1);
