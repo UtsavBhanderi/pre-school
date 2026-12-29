@@ -29,6 +29,28 @@ test('updates existing children and adds only children not previously recorded',
   ]);
 });
 
+test('reports only real attendance status transitions', () => {
+  const record = {
+    _id: 'attendance-1',
+    studentDetails: [
+      { studentId: 'student-1', status: 'absent', reason: 'sick' },
+      { studentId: 'student-2', status: 'present', reason: '' },
+    ],
+  };
+  const result = reconcileAttendanceEntries([
+    { studentId: 'student-1', status: 'present', reason: '' },
+    { studentId: 'student-2', status: 'present', reason: '' },
+    { studentId: 'student-3', status: 'absent', reason: 'family visit' },
+  ], [record]);
+
+  assert.deepEqual(result.statusChanges, [
+    { studentId: 'student-1', previousStatus: 'absent', status: 'present' },
+  ]);
+  assert.deepEqual(result.newEntries, [
+    { studentId: 'student-3', status: 'absent', reason: 'family visit' },
+  ]);
+});
+
 test('uses the newest matching record when older duplicate attendance exists', () => {
   const newest = {
     _id: 'newest',
