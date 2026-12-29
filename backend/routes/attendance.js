@@ -8,7 +8,7 @@ const Student = require('../models/Student');
 const { getLegacyTeacherScope } = require('../utils/legacyTeacherClass');
 const { reconcileAttendanceEntries } = require('../utils/attendanceReconciliation');
 const { parseDateOnly: parseDateOnlyShared, parseDateInput: parseDateInputShared, getUtcDayBounds: getUtcDayBoundsShared } = require('../utils/dateOnly');
-const { safelyNotifyStudentParents } = require('../utils/notifications');
+const { safelyNotifyStudentParents, safelySuppressNotificationsForSource } = require('../utils/notifications');
 
 const VALID_STATUSES = new Set(['present', 'absent']);
 
@@ -227,7 +227,7 @@ router.post('/attendance', async (req, res) => {
       'studentDetails.studentId': { $in: [...uniqueStudentIds] },
     }).sort({ updatedAt: -1, createdAt: -1 });
 
-    const { recordsToSave, newEntries, updatedCount } =
+    const { recordsToSave, newEntries, statusChanges, updatedCount } =
       reconcileAttendanceEntries(studentDetails, records);
 
     // Validate everything before writing, then save each existing attendance
@@ -244,21 +244,49 @@ router.post('/attendance', async (req, res) => {
 
     const dateKey = date.toISOString().slice(0, 10);
     const studentById = new Map(existingStudents.map((student) => [String(student._id), student]));
-    await Promise.all(studentDetails
-      .filter((detail) => detail.status === 'absent')
-      .map((detail) => {
-        const student = studentById.get(String(detail.studentId));
-        const studentName = [student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(' ').trim() || 'Your child';
-        return safelyNotifyStudentParents(detail.studentId, {
+    const attendanceTransitions = [
+      ...newEntries.map((entry) => ({ ...entry, previousStatus: null })),
+      ...statusChanges,
+    ];
+    await Promise.all(attendanceTransitions.map(async (transition) => {
+      const studentId = String(transition.studentId);
+      const student = studentById.get(studentId);
+      const studentName = [student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(' ').trim() || 'Your child';
+      const sourcePrefix = studentId + ':' + dateKey;
+      if (transition.status === 'absent') {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'attendance-correction',
+          sourceId: sourcePrefix,
+          sourceIdPrefix: true,
+          reason: 'The attendance status was changed again.',
+        });
+        await safelyNotifyStudentParents(studentId, {
           category: 'attendance',
           title: 'Attendance update',
           message: studentName + ' was marked absent on ' + dateKey + '.',
           href: '/parent-portal',
           priority: 'important',
           sourceType: 'attendance-absence',
-          sourceId: String(detail.studentId) + ':' + dateKey,
+          sourceId: sourcePrefix + ':' + Date.now(),
         });
-      }));
+      } else if (transition.previousStatus === 'absent' && transition.status === 'present') {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'attendance-absence',
+          sourceId: sourcePrefix,
+          sourceIdPrefix: true,
+          reason: 'Attendance was corrected to present.',
+        });
+        await safelyNotifyStudentParents(studentId, {
+          category: 'attendance',
+          title: 'Attendance corrected',
+          message: studentName + '’s attendance for ' + dateKey + ' has been corrected to present.',
+          href: '/parent-portal',
+          priority: 'important',
+          sourceType: 'attendance-correction',
+          sourceId: sourcePrefix + ':' + Date.now(),
+        });
+      }
+    }));
 
     const message = updatedCount && newEntries.length
       ? `Attendance saved. ${updatedCount} existing entries updated and ${newEntries.length} new entries added.`
@@ -301,6 +329,7 @@ router.put('/attendances/:attendanceId/student/:studentId', async (req, res) => 
 
     const detail = attendance.studentDetails.find((entry) => String(entry.studentId) === studentId);
     if (!detail) return res.status(404).json({ message: 'Student is not part of this attendance record.' });
+    const previousStatus = detail.status;
     if (scope.isTeacher) {
       const student = await Student.findById(studentId).select('standard').lean();
       if (!student || String(student.standard || '').trim() !== scope.standard) {
@@ -311,19 +340,44 @@ router.put('/attendances/:attendanceId/student/:studentId', async (req, res) => 
     detail.status = status;
     detail.reason = status === 'absent' ? reason : '';
     await attendance.save();
-    if (status === 'absent') {
+    if (previousStatus !== status) {
       const student = await Student.findById(studentId).select('firstName middleName lastName').lean();
       const studentName = [student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(' ').trim() || 'Your child';
       const dateKey = new Date(attendance.date).toISOString().slice(0, 10);
-      await safelyNotifyStudentParents(studentId, {
-        category: 'attendance',
-        title: 'Attendance update',
-        message: studentName + ' was marked absent on ' + dateKey + '.',
-        href: '/parent-portal',
-        priority: 'important',
-        sourceType: 'attendance-absence',
-        sourceId: String(studentId) + ':' + dateKey,
-      });
+      const sourcePrefix = String(studentId) + ':' + dateKey;
+      if (status === 'absent') {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'attendance-correction',
+          sourceId: sourcePrefix,
+          sourceIdPrefix: true,
+          reason: 'The attendance status was changed again.',
+        });
+        await safelyNotifyStudentParents(studentId, {
+          category: 'attendance',
+          title: 'Attendance update',
+          message: studentName + ' was marked absent on ' + dateKey + '.',
+          href: '/parent-portal',
+          priority: 'important',
+          sourceType: 'attendance-absence',
+          sourceId: sourcePrefix + ':' + Date.now(),
+        });
+      } else if (previousStatus === 'absent' && status === 'present') {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'attendance-absence',
+          sourceId: sourcePrefix,
+          sourceIdPrefix: true,
+          reason: 'Attendance was corrected to present.',
+        });
+        await safelyNotifyStudentParents(studentId, {
+          category: 'attendance',
+          title: 'Attendance corrected',
+          message: studentName + '’s attendance for ' + dateKey + ' has been corrected to present.',
+          href: '/parent-portal',
+          priority: 'important',
+          sourceType: 'attendance-correction',
+          sourceId: sourcePrefix + ':' + Date.now(),
+        });
+      }
     }
 
     return res.json({ message: 'Attendance status updated successfully.' });
