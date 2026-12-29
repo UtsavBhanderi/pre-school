@@ -223,14 +223,10 @@ const createBlankHealthDraft = () => ({
 });
 
 
-const tokenHeaders = (organizationId, branchId) => {
-  const token = localStorage.getItem("token");
-  return {
-    ...(token ? { "x-auth-token": token } : {}),
-    ...(organizationId ? { "x-organization-id": organizationId } : {}),
-    ...(branchId ? { "x-branch-id": branchId } : {}),
-  };
-};
+const tokenHeaders = (organizationId, branchId) => ({
+  ...(organizationId ? { "x-organization-id": organizationId } : {}),
+  ...(branchId ? { "x-branch-id": branchId } : {}),
+});
 
 async function saasRequest(path, { method = "GET", data, params, organizationId, branchId } = {}) {
   const response = await axios({

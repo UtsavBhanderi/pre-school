@@ -21,13 +21,12 @@ const EMPTY_ORG = {
 const EMPTY_BRANCH = { name: "", code: "", timezone: "Asia/Kolkata", phone: "", email: "", website: "", address: { ...EMPTY_ADDRESS } };
 
 const api = async (path, { method = "GET", organizationId, branchId, data } = {}) => {
-  const token = localStorage.getItem("token");
   const response = await axios({
     url: API_BASE_URL + path,
     method,
     data,
+    withCredentials: true,
     headers: {
-      ...(token ? { "x-auth-token": token } : {}),
       ...(organizationId ? { "x-organization-id": organizationId } : {}),
       ...(branchId ? { "x-branch-id": branchId } : {}),
     },

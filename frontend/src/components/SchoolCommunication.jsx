@@ -12,12 +12,11 @@ const dateLabel = (value) => value ? new Intl.DateTimeFormat("en-IN", { day: "2-
 const categories = ["general", "fees", "classroom", "transport", "food", "health", "safety", "staff", "other"];
 
 async function api(path, options = {}) {
-  const token = localStorage.getItem("token");
   const response = await axios({
     url: API_BASE_URL + path,
     method: options.method || "GET",
     data: options.data,
-    headers: token ? { "x-auth-token": token } : {},
+    withCredentials: true,
   });
   return response.data;
 }

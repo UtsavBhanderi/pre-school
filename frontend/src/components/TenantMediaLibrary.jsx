@@ -16,7 +16,6 @@ const ARCHIVE_ROLES = ["organization_owner", "head_office_admin", "branch_admin"
 const STAFF_PHOTO_ROLES = ["organization_owner", "head_office_admin", "branch_admin", "hr_manager"];
 
 const headersFor = (organizationId, branchId) => ({
-  ...(localStorage.getItem("token") ? { "x-auth-token": localStorage.getItem("token") } : {}),
   ...(organizationId ? { "x-organization-id": organizationId } : {}),
   ...(branchId ? { "x-branch-id": branchId } : {}),
 });
