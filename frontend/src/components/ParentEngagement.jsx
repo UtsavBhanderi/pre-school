@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import axios from "axios";
 import { MdAssignment, MdFeedback, MdPoll, MdSend, MdRefresh, MdCampaign } from "react-icons/md";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 
 const CATEGORIES = [
   ["general", "General question"], ["fees", "Fees"], ["classroom", "Classroom / learning"],
@@ -16,12 +15,13 @@ const formatDate = (value) => {
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(date);
 };
 
+const api = createAuthenticatedApi();
+
 async function request(path, method, data) {
-  const response = await axios({
-    url: API_BASE_URL + path,
+  const response = await api({
+    url: path,
     method: method || "GET",
     data,
-    withCredentials: true,
   });
   return response.data;
 }
