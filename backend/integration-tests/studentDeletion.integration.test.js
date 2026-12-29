@@ -375,14 +375,14 @@ test('student deletion preserves parent, academic and paid-fee history', {
       standard: 'ENG JR.',
       stuNo: 'DEL-ROLLBACK-' + tag,
     });
-    const fee = await Fees.create({
-      studentName: 'Atomic delete',
-      stuNo: student.stuNo,
-      totalStandardFees: 4500,
-      totalFeesPaid: 0,
-      totalFeesRemaining: 4500,
-      installments: [{ label: 'Term 1', dueDate: '2027-01-31', amount: 4500 }],
-    });
+    // Student post-save middleware creates the single linked legacy fee record.
+    const fee = await Fees.findOne({ stuNo: student.stuNo });
+    assert.ok(fee, 'New students should already have one initialized fee schedule.');
+    fee.totalStandardFees = 4500;
+    fee.totalFeesPaid = 0;
+    fee.totalFeesRemaining = 4500;
+    fee.installments = [{ label: 'Term 1', dueDate: '2027-01-31', amount: 4500 }];
+    await fee.save();
 
     const originalFindOneAndDelete = Student.findOneAndDelete;
     Student.findOneAndDelete = function patchedFindOneAndDelete(filter) {
@@ -418,14 +418,14 @@ test('student deletion preserves parent, academic and paid-fee history', {
       standard: 'ENG JR.',
       stuNo: 'DEL-UNUSED-' + tag,
     });
-    const fee = await Fees.create({
-      studentName: 'Unused',
-      stuNo: student.stuNo,
-      totalStandardFees: 3200,
-      totalFeesPaid: 0,
-      totalFeesRemaining: 3200,
-      installments: [{ label: 'Term 1', dueDate: '2027-01-31', amount: 3200 }],
-    });
+    // Use the fee schedule initialized by student admission middleware.
+    const fee = await Fees.findOne({ stuNo: student.stuNo });
+    assert.ok(fee);
+    fee.totalStandardFees = 3200;
+    fee.totalFeesPaid = 0;
+    fee.totalFeesRemaining = 3200;
+    fee.installments = [{ label: 'Term 1', dueDate: '2027-01-31', amount: 3200 }];
+    await fee.save();
 
     const response = await api('/api/students/' + student._id, { method: 'DELETE' });
     assert.equal(response.status, 200);
