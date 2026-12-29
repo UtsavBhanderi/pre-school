@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 import {
   MdAdd, MdCampaign, MdCheckCircleOutline, MdEdit, MdOutlineArchive,
   MdRefresh, MdSearch, MdSchedule, MdPeopleAlt, MdClose,
 } from "react-icons/md";
 import "../operations.css";
+
+const api = createAuthenticatedApi();
 
 const createLocalDateTime = (value = new Date()) => {
   const date = new Date(value);
@@ -56,7 +57,7 @@ export default function AnnouncementsPage({ readOnly = false }) {
     setError("");
     try {
       const endpoint = readOnly ? "/api/announcements" : "/api/announcements/manage";
-      const response = await axios.get(`${API_BASE_URL}${endpoint}`);
+      const response = await api.get(endpoint);
       setNotices(Array.isArray(response.data) ? response.data : []);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "School notices could not be loaded. Check your connection and try again.");
@@ -126,8 +127,8 @@ export default function AnnouncementsPage({ readOnly = false }) {
     setSuccess("");
     try {
       const response = editingId
-        ? await axios.put(`${API_BASE_URL}/api/announcements/${editingId}`, payload)
-        : await axios.post(`${API_BASE_URL}/api/announcements`, payload);
+        ? await api.put(`/api/announcements/${editingId}`, payload)
+        : await api.post("/api/announcements", payload);
       setSuccess(response.data?.message || "Notice saved successfully.");
       resetForm();
       await loadNotices();
@@ -145,7 +146,7 @@ export default function AnnouncementsPage({ readOnly = false }) {
     setError("");
     setSuccess("");
     try {
-      const response = await axios.patch(`${API_BASE_URL}/api/announcements/${notice._id}/status`, { isActive: nextActive });
+      const response = await api.patch(`/api/announcements/${notice._id}/status`, { isActive: nextActive });
       setSuccess(response.data?.message || "Notice status updated.");
       setConfirmingNoticeId("");
       await loadNotices();
