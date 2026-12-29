@@ -263,21 +263,10 @@ async function safelySuppressNotificationsForSource({
     .map((value) => String(value || '').trim()).filter(Boolean))];
   const id = String(sourceId || '').trim();
   const safeReason = String(reason || 'This school update is no longer active.').trim().slice(0, 300);
-  if (!types.length || !id) return { suppressedCount: 0, emailSuppressedCount: 0 };
-  const sourceIdFilter = sourceIdPrefix
-    ? { $regex: '^' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\async function safelySuppressNotificationsForSource({ sourceType, sourceId, reason = 'This school update is no longer active.' } = {}) {
-  const type = String(sourceType || '').trim();
-  const id = String(sourceId || '').trim();
-  const safeReason = String(reason || 'This school update is no longer active.').trim().slice(0, 300);
-  if (!type || !id) return { suppressedCount: 0, emailSuppressedCount: 0 };
-
-  try {
-    const matching = await Notification.find({
-      sourceType: type,
-      sourceId: id,
-      archivedAt: null,
-    }).select('_id').lean();') + '(?::|$)' }
-    : id;
+  if (!types.length || !id || (sourceIdPrefix && !/^[a-f0-9]{24}$/i.test(id))) {
+    return { suppressedCount: 0, emailSuppressedCount: 0 };
+  }
+  const sourceIdFilter = sourceIdPrefix ? { $regex: '^' + id + '(?::|$)' } : id;
 
   try {
     const matching = await Notification.find({
