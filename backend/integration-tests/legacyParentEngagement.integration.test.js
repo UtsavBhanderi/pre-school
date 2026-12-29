@@ -109,6 +109,34 @@ test('single-school parent engagement supports homework, private messages and po
     await mongoose.disconnect();
   });
 
+  await t.test('archiving an unread notification also marks it read', async () => {
+    const notification = await Notification.create({
+      userId: parent._id,
+      category: 'system',
+      title: 'Archive read-state regression',
+      message: 'This unread notification is being archived.',
+      href: '/parent-portal',
+      dedupeKey: 'archive-read-state:' + tag,
+    });
+    assert.equal(notification.readAt, null);
+
+    const archivedResponse = await api('/api/notifications/' + notification._id + '/archive', {
+      token: parentToken,
+      method: 'PATCH',
+    });
+    assert.equal(archivedResponse.status, 200);
+
+    const archivedInbox = await api('/api/notifications?archived=true', { token: parentToken });
+    assert.equal(archivedInbox.status, 200);
+    const archivedItem = archivedInbox.data.notifications.find((item) => item.id === String(notification._id));
+    assert.ok(archivedItem);
+    assert.ok(archivedItem.readAt, 'Archived notification must no longer be unread.');
+
+    const persisted = await Notification.findById(notification._id).lean();
+    assert.ok(persisted.archivedAt);
+    assert.ok(persisted.readAt);
+  });
+
   let homeworkId;
   await t.test('a teacher role cannot use a linked parent account to access family data', async () => {
     const legacySummary = await api('/api/parent-portal/summary', { token: teacherToken });
