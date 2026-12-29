@@ -878,7 +878,7 @@ test('single-school parent engagement supports homework, private messages and po
   });
 
   await t.test('email delivery rechecks opt-outs immediately before sending and records success', async () => {
-    const sourceNotification = await Notification.findOne({ userId: parent._id }).lean();
+    const sourceNotification = await Notification.findOne({ userId: parent._id, archivedAt: null, deliverySuppressedAt: null }).lean();
     assert.ok(sourceNotification, 'A parent notification should exist for the delivery fixture.');
 
     await NotificationPreference.findOneAndUpdate(
