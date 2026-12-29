@@ -150,7 +150,7 @@ export default function NotificationDeliveryPage() {
                   <thead><tr><th>Notification</th><th>Recipient</th><th>Status</th><th>Attempts</th><th>Last update</th><th>Action</th></tr></thead>
                   <tbody>
                     {deliveries.map((item) => {
-                      const canRetry = item.status === "failed" || (item.status === "skipped" && item.lastError === "SMTP is not fully configured.");
+                      const canRetry = item.status === "failed" || (item.status === "skipped" && ["SMTP is not fully configured.", "School email notifications are disabled."].includes(item.lastError));
                       return (
                         <tr key={item.id}>
                           <td><strong className="small">{item.subject}</strong><small className="d-block text-secondary">{item.username}</small>{item.lastError && <small className="d-block text-danger mt-1">{item.lastError}</small>}</td>
