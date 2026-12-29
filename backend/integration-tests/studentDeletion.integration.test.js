@@ -369,15 +369,67 @@ test('student deletion preserves parent, academic and paid-fee history', {
     assert.ok(await Student.exists({ _id: student._id }));
   });
 
+  await t.test('a failed student deletion rolls back the unpaid fee schedule removal', async () => {
+    const student = await Student.create({
+      firstName: 'Atomic delete',
+      standard: 'ENG JR.',
+      stuNo: 'DEL-ROLLBACK-' + tag,
+    });
+    const fee = await Fees.create({
+      studentName: 'Atomic delete',
+      stuNo: student.stuNo,
+      totalStandardFees: 4500,
+      totalFeesPaid: 0,
+      totalFeesRemaining: 4500,
+      installments: [{ label: 'Term 1', dueDate: '2027-01-31', amount: 4500 }],
+    });
+
+    const originalFindOneAndDelete = Student.findOneAndDelete;
+    Student.findOneAndDelete = function patchedFindOneAndDelete(filter) {
+      if (String(filter?._id) === String(student._id)) {
+        const failed = Promise.reject(new Error('Simulated student delete failure.'));
+        failed.session = () => failed;
+        return failed;
+      }
+      return originalFindOneAndDelete.apply(this, arguments);
+    };
+
+    try {
+      const response = await api('/api/students/' + student._id, { method: 'DELETE' });
+      assert.equal(response.status, 500);
+      assert.ok(await Student.exists({ _id: student._id }), 'Student record must remain after the failed transaction.');
+      const preservedFee = await Fees.findById(fee._id).lean();
+      assert.ok(preservedFee, 'Unpaid fee schedule must roll back with the student deletion.');
+      assert.equal(preservedFee.stuNo, student.stuNo);
+      assert.equal(preservedFee.totalFeesRemaining, 4500);
+    } finally {
+      Student.findOneAndDelete = originalFindOneAndDelete;
+    }
+
+    await Promise.all([
+      Student.deleteOne({ _id: student._id }),
+      Fees.deleteOne({ _id: fee._id }),
+    ]);
+  });
+
   await t.test('an unused student and its unpaid fee schedule can be deleted', async () => {
     const student = await Student.create({
       firstName: 'Unused',
       standard: 'ENG JR.',
       stuNo: 'DEL-UNUSED-' + tag,
     });
+    const fee = await Fees.create({
+      studentName: 'Unused',
+      stuNo: student.stuNo,
+      totalStandardFees: 3200,
+      totalFeesPaid: 0,
+      totalFeesRemaining: 3200,
+      installments: [{ label: 'Term 1', dueDate: '2027-01-31', amount: 3200 }],
+    });
+
     const response = await api('/api/students/' + student._id, { method: 'DELETE' });
     assert.equal(response.status, 200);
     assert.equal(await Student.exists({ _id: student._id }), null);
-    assert.equal(await Fees.exists({ stuNo: student.stuNo }), null);
+    assert.equal(await Fees.exists({ _id: fee._id }), null);
   });
 });

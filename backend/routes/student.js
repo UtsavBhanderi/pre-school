@@ -400,88 +400,156 @@ router.delete('/:id', async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     return res.status(400).json({ message: 'Invalid student ID.' });
   }
+
+  const session = await mongoose.startSession();
+  let guardResponse = null;
+  let studentForCleanup = null;
+
   try {
-    const student = await Student.findById(req.params.id).select('stuNo marks studentPhoto motherPhoto fatherPhoto').lean();
-    if (!student) return res.status(404).json({ message: 'Student not found.' });
+    await session.withTransaction(async () => {
+      // A transaction callback may be retried after a transient write conflict.
+      guardResponse = null;
+      studentForCleanup = null;
 
-    const [parentAccess, linkedReport, linkedDocuments] = await Promise.all([
-      ParentAccount.exists({ studentIds: student._id }),
-      ReportCard.exists({ students: student._id }),
-      StudentDocument.exists({ studentId: student._id }),
-    ]);
-    if (parentAccess) {
-      return res.status(409).json({
-        code: 'STUDENT_PARENT_ACCESS_PRESERVED',
-        message: 'This student is linked to a parent portal account. Remove or transfer the family access before deleting the student.',
-      });
-    }
-    if (linkedDocuments) {
-      return res.status(409).json({
-        code: 'STUDENT_ADMISSION_DOCUMENTS_PRESERVED',
-        message: 'This student has admission documents attached. Keep the student record or mark the student as withdrawn so the files and audit history remain available.',
-      });
-    }
-
-    if (Array.isArray(student.marks) && student.marks.length > 0) {
-      return res.status(409).json({
-        code: 'STUDENT_ACADEMIC_HISTORY_PRESERVED',
-        message: 'This student has saved academic results. Keep the student record so report-card history remains available.',
-      });
-    }
-    if (linkedReport) {
-      return res.status(409).json({
-        code: 'STUDENT_REPORT_HISTORY_PRESERVED',
-        message: 'This student is included in a report-card template. Remove the student from that template before deleting the record.',
-      });
-    }
-
-    const fee = student.stuNo
-      ? await Fees.findOne({ stuNo: student.stuNo })
-        .select('totalFeesPaid paymentDetails openingBalancePaid')
-        .lean()
-      : null;
-    if (fee && hasFeePaymentHistory(fee)) {
-      return res.status(409).json({
-        code: 'STUDENT_PAYMENT_HISTORY_PRESERVED',
-        message: 'This student has recorded fee payments. Keep the student record so receipts and financial history remain linked.',
-      });
-    }
-
-    // Remove only an unpaid fee schedule, and re-check that it is still unpaid
-    // in the delete query so a concurrent payment cannot be erased.
-    if (fee) {
-      const removedFee = await Fees.findOneAndDelete({
-        _id: fee._id,
-        $and: [
-          { $or: [{ totalFeesPaid: { $lte: 0 } }, { totalFeesPaid: { $exists: false } }] },
-          { $or: [{ openingBalancePaid: { $lte: 0 } }, { openingBalancePaid: { $exists: false } }] },
-          { $or: [{ paymentDetails: { $size: 0 } }, { paymentDetails: { $exists: false } }, { paymentDetails: null }] },
-        ],
-      });
-      if (!removedFee) {
-        return res.status(409).json({
-          code: 'STUDENT_FEE_RECORD_CHANGED',
-          message: 'The fee record changed while this student was being deleted. Refresh the page and review the fee history.',
-        });
+      const student = await Student.findById(req.params.id)
+        .select('stuNo marks studentPhoto motherPhoto fatherPhoto')
+        .session(session)
+        .lean();
+      if (!student) {
+        guardResponse = { status: 404, body: { message: 'Student not found.' } };
+        return;
       }
+
+      // Keep related-history checks inside the same snapshot as both deletes.
+      // Run them sequentially because parallel operations on one transaction
+      // session are not supported by the MongoDB transaction API.
+      const parentAccess = await ParentAccount.exists({ studentIds: student._id }).session(session);
+      if (parentAccess) {
+        guardResponse = {
+          status: 409,
+          body: {
+            code: 'STUDENT_PARENT_ACCESS_PRESERVED',
+            message: 'This student is linked to a parent portal account. Remove or transfer the family access before deleting the student.',
+          },
+        };
+        return;
+      }
+
+      const linkedDocuments = await StudentDocument.exists({ studentId: student._id }).session(session);
+      if (linkedDocuments) {
+        guardResponse = {
+          status: 409,
+          body: {
+            code: 'STUDENT_ADMISSION_DOCUMENTS_PRESERVED',
+            message: 'This student has admission documents attached. Keep the student record or mark the student as withdrawn so the files and audit history remain available.',
+          },
+        };
+        return;
+      }
+
+      if (Array.isArray(student.marks) && student.marks.length > 0) {
+        guardResponse = {
+          status: 409,
+          body: {
+            code: 'STUDENT_ACADEMIC_HISTORY_PRESERVED',
+            message: 'This student has saved academic results. Keep the student record so report-card history remains available.',
+          },
+        };
+        return;
+      }
+
+      const linkedReport = await ReportCard.exists({ students: student._id }).session(session);
+      if (linkedReport) {
+        guardResponse = {
+          status: 409,
+          body: {
+            code: 'STUDENT_REPORT_HISTORY_PRESERVED',
+            message: 'This student is included in a report-card template. Remove the student from that template before deleting the record.',
+          },
+        };
+        return;
+      }
+
+      const fee = student.stuNo
+        ? await Fees.findOne({ stuNo: student.stuNo })
+          .select('totalFeesPaid paymentDetails openingBalancePaid')
+          .session(session)
+          .lean()
+        : null;
+      if (fee && hasFeePaymentHistory(fee)) {
+        guardResponse = {
+          status: 409,
+          body: {
+            code: 'STUDENT_PAYMENT_HISTORY_PRESERVED',
+            message: 'This student has recorded fee payments. Keep the student record so receipts and financial history remain linked.',
+          },
+        };
+        return;
+      }
+
+      // Remove only a still-unpaid fee schedule. This delete and the student
+      // delete commit together, so neither record can be lost on partial failure.
+      if (fee) {
+        const removedFee = await Fees.findOneAndDelete({
+          _id: fee._id,
+          $and: [
+            { $or: [{ totalFeesPaid: { $lte: 0 } }, { totalFeesPaid: { $exists: false } }] },
+            { $or: [{ openingBalancePaid: { $lte: 0 } }, { openingBalancePaid: { $exists: false } }] },
+            { $or: [{ paymentDetails: { $size: 0 } }, { paymentDetails: { $exists: false } }, { paymentDetails: null }] },
+          ],
+        }).session(session);
+        if (!removedFee) {
+          guardResponse = {
+            status: 409,
+            body: {
+              code: 'STUDENT_FEE_RECORD_CHANGED',
+              message: 'The fee record changed while this student was being deleted. Refresh the page and review the fee history.',
+            },
+          };
+          return;
+        }
+      }
+
+      const deletedStudent = await Student.findOneAndDelete({ _id: req.params.id }).session(session);
+      if (!deletedStudent) {
+        // A fee schedule may already have been removed in this transaction.
+        // Throwing forces MongoDB to roll back that write as well.
+        const conflict = new Error('The student record changed while it was being deleted.');
+        conflict.code = 'STUDENT_DELETE_CONFLICT';
+        throw conflict;
+      }
+      studentForCleanup = student;
+    });
+
+    if (guardResponse) return res.status(guardResponse.status).json(guardResponse.body);
+
+    if (!studentForCleanup) {
+      return res.status(409).json({
+        message: 'The student record changed while it was being deleted. Refresh and try again.',
+      });
     }
 
-    const deletedStudent = await Student.findOneAndDelete({ _id: req.params.id });
-    if (!deletedStudent) {
-      return res.status(409).json({ message: 'The student record changed while it was being deleted. Refresh and try again.' });
-    }
+    // Files are removed only after MongoDB confirms both record deletions.
     await removeUnreferencedProfilePhotos({
       Model: Student,
-      profileId: student._id,
-      oldRecord: student,
+      profileId: studentForCleanup._id,
+      oldRecord: studentForCleanup,
       newRecord: null,
       fields: ['studentPhoto', 'motherPhoto', 'fatherPhoto'],
       type: 'students',
     }).catch((cleanupError) => console.error('Deleted student photo cleanup deferred:', cleanupError?.name || 'cleanup_error'));
+
     return res.json({ message: 'Unused student record, unpaid fee schedule and unreferenced profile photos deleted.' });
   } catch (error) {
+    if (error?.code === 'STUDENT_DELETE_CONFLICT') {
+      return res.status(409).json({
+        message: 'The student record changed while it was being deleted. Refresh and try again.',
+      });
+    }
     console.error('Student deletion failed:', error?.name || 'database_error');
     return res.status(500).json({ message: 'Unable to delete student record.' });
+  } finally {
+    await session.endSession().catch(() => {});
   }
 });
 
