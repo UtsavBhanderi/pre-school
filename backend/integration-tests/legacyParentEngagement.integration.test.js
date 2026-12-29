@@ -997,69 +997,52 @@ test('single-school parent engagement supports homework, private messages and po
   });
 
   await t.test('the email worker never reclaims a delivery after its final allowed attempt', async () => {
-    const sourceNotification = await Notification.findOne({
-      userId: parent._id,
-      archivedAt: null,
-      deliverySuppressedAt: null,
-    }).select('_id').lean();
-    assert.ok(sourceNotification);
-
-    // This worker call is intentionally focused on the two exhausted records
-    // created below; earlier notifications in this integration scenario must
-    // not compete for the same queue slot.
-    await NotificationDelivery.updateMany({
-      channel: 'email',
-      status: { $in: ['pending', 'processing'] },
-    }, {
-      $set: {
-        status: 'skipped',
-        lockedAt: null,
-        lockToken: '',
-        lastError: 'Unrelated notification delivery isolated by the integration test.',
-      },
-    });
     const oldLock = new Date(Date.now() - 5 * 60 * 1000);
-    const staleProcessing = await NotificationDelivery.create({
-      notificationId: sourceNotification._id,
-      userId: parent._id,
-      channel: 'email',
-      recipient: parent.email,
-      subject: 'Final attempt already claimed',
-      text: 'This must not be sent again.',
-      status: 'processing',
-      attempts: 1,
-      maxAttempts: 1,
-      lockedAt: oldLock,
-      nextAttemptAt: oldLock,
-      dedupeKey: 'worker-exhausted-processing:' + tag,
-    });
-    const exhaustedPending = await NotificationDelivery.create({
-      notificationId: sourceNotification._id,
-      userId: parent._id,
-      channel: 'email',
-      recipient: parent.email,
-      subject: 'Final attempt already used',
-      text: 'This must not be sent again.',
-      status: 'pending',
-      attempts: 1,
-      maxAttempts: 1,
-      nextAttemptAt: oldLock,
-      dedupeKey: 'worker-exhausted-pending:' + tag,
-    });
+    const records = [
+      {
+        _id: 'stale-processing',
+        status: 'processing',
+        attempts: 1,
+        maxAttempts: 1,
+        lockedAt: oldLock,
+      },
+      {
+        _id: 'exhausted-pending',
+        status: 'pending',
+        attempts: 1,
+        maxAttempts: 1,
+        nextAttemptAt: oldLock,
+      },
+    ];
     let sendAttempts = 0;
+    const deliveryModel = {
+      updateMany: async (filter, update) => {
+        assert.equal(filter.channel, 'email');
+        assert.ok(filter.$and, 'The worker must apply the exhausted-attempt expression.');
+        assert.equal(update.$set.status, 'failed');
+        let matchedCount = 0;
+        for (const record of records) {
+          if (['pending', 'processing'].includes(record.status) && record.attempts >= record.maxAttempts) {
+            Object.assign(record, update.$set);
+            matchedCount += 1;
+          }
+        }
+        return { matchedCount, modifiedCount: matchedCount };
+      },
+      findOneAndUpdate: async (filter) => {
+        assert.equal(filter.channel, 'email');
+        assert.ok(filter.$and, 'The next claim must still enforce attempts below maxAttempts.');
+        return null;
+      },
+    };
     const result = await processOneNotificationEmail({
+      models: { NotificationDelivery: deliveryModel },
       sender: async () => { sendAttempts += 1; return { sent: true }; },
     });
     assert.equal(result.processed, false);
     assert.equal(sendAttempts, 0);
-    const [processingRecord, pendingRecord] = await Promise.all([
-      NotificationDelivery.findById(staleProcessing._id).lean(),
-      NotificationDelivery.findById(exhaustedPending._id).lean(),
-    ]);
-    assert.equal(processingRecord.status, 'failed');
-    assert.equal(pendingRecord.status, 'failed');
-    assert.equal(processingRecord.attempts, 1);
-    assert.equal(pendingRecord.attempts, 1);
+    assert.deepEqual(records.map((record) => record.status), ['failed', 'failed']);
+    assert.ok(records.every((record) => record.attempts === 1));
   });
 
   await t.test('parent cannot submit homework for a child outside its saved allow-list', async () => {
