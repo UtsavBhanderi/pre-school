@@ -323,6 +323,67 @@ test('single-school parent engagement supports homework, private messages and po
     assert.ok(parentNoticeInbox.data.notifications.some((item) => item.category === 'announcement' && item.sourceId === everyoneNotice.data.announcement._id));
     assert.ok(teacherNoticeInbox.data.notifications.some((item) => item.category === 'announcement' && item.sourceId === everyoneNotice.data.announcement._id));
 
+    const editedNotice = await api('/api/announcements/' + everyoneNotice.data.announcement._id, {
+      token: adminToken,
+      method: 'PUT',
+      body: { message: 'The school picnic has moved to Saturday.' },
+    });
+    assert.equal(editedNotice.status, 200);
+    const [parentAfterNoticeEdit, teacherAfterNoticeEdit] = await Promise.all([
+      api('/api/notifications', { token: parentToken }),
+      api('/api/notifications', { token: teacherToken }),
+    ]);
+    assert.ok(parentAfterNoticeEdit.data.notifications.some((item) =>
+      item.sourceType === 'announcement-update' && item.sourceId.startsWith(everyoneNotice.data.announcement._id + ':')
+    ));
+    assert.ok(teacherAfterNoticeEdit.data.notifications.some((item) =>
+      item.sourceType === 'announcement-update' && item.sourceId.startsWith(everyoneNotice.data.announcement._id + ':')
+    ));
+    const noticeArchive = await api('/api/announcements/' + everyoneNotice.data.announcement._id + '/status', {
+      token: adminToken,
+      method: 'PATCH',
+      body: { isActive: false },
+    });
+    assert.equal(noticeArchive.status, 200);
+    const parentAfterNoticeArchive = await api('/api/notifications', { token: parentToken });
+    assert.ok(parentAfterNoticeArchive.data.notifications.some((item) =>
+      item.sourceType === 'announcement-status' && item.sourceId.startsWith(everyoneNotice.data.announcement._id + ':')
+    ));
+
+    const scheduledStartsAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const scheduledNotice = await api('/api/announcements', {
+      token: adminToken,
+      method: 'POST',
+      body: {
+        title: 'Scheduled notice cancellation',
+        message: 'This notice should never be delivered.',
+        audience: 'parents',
+        startsAt: scheduledStartsAt.toISOString(),
+      },
+    });
+    assert.equal(scheduledNotice.status, 201);
+    const scheduledNotification = await Notification.findOne({
+      sourceType: 'announcement',
+      sourceId: String(scheduledNotice.data.announcement._id),
+      userId: parent._id,
+    }).lean();
+    assert.ok(scheduledNotification);
+    assert.ok(scheduledNotification.availableAt > new Date());
+    const scheduledDelivery = await NotificationDelivery.findOne({ notificationId: scheduledNotification._id }).lean();
+    assert.ok(scheduledDelivery);
+    const cancelScheduledNotice = await api('/api/announcements/' + scheduledNotice.data.announcement._id + '/status', {
+      token: adminToken,
+      method: 'PATCH',
+      body: { isActive: false },
+    });
+    assert.equal(cancelScheduledNotice.status, 200);
+    const cancelledNotification = await Notification.findById(scheduledNotification._id).lean();
+    const cancelledDelivery = await NotificationDelivery.findOne({ notificationId: scheduledNotification._id }).lean();
+    assert.ok(cancelledNotification.archivedAt);
+    assert.ok(cancelledNotification.deliverySuppressedAt);
+    assert.equal(cancelledDelivery.status, 'skipped');
+    assert.match(cancelledDelivery.lastError, /archived before delivery/i);
+
     const teachersOnly = await api('/api/announcements', {
       token: adminToken, method: 'POST',
       body: { title: 'Staff reminder', message: 'Please meet in the staff room.', audience: 'teachers' },
@@ -368,6 +429,12 @@ test('single-school parent engagement supports homework, private messages and po
     const archivedForAdmin = adminFeed.data.messages.find((item) => item.id === messageId);
     assert.ok(archivedForAdmin);
     assert.equal(archivedForAdmin.isActive, false);
+    const teacherInboxAfterArchive = await api('/api/notifications', { token: teacherToken });
+    assert.ok(teacherInboxAfterArchive.data.notifications.some((item) =>
+      item.category === 'school_message'
+      && item.sourceType === 'school-message-status'
+      && item.sourceId.startsWith(messageId + ':')
+    ), 'Teachers should be alerted when a school message is withdrawn.');
   });
 
   await t.test('admin messages and teacher polls are delivered only to their selected audiences', async () => {
@@ -563,6 +630,12 @@ test('single-school parent engagement supports homework, private messages and po
       token: teacherToken, method: 'PATCH', body: { isActive: false },
     });
     assert.equal(manageOwn.status, 200);
+    const parentInboxAfterHomeworkArchive = await api('/api/notifications', { token: parentToken });
+    assert.ok(parentInboxAfterHomeworkArchive.data.notifications.some((item) =>
+      item.category === 'homework'
+      && item.sourceType === 'homework-assignment-status'
+      && item.sourceId.startsWith(assignedHomework.data.homeworkId + ':archived:')
+    ), 'Parents should be alerted when a published homework assignment is archived.');
     const manageAdminHomework = await api('/api/school-engagement/staff/homework/' + homeworkId + '/status', {
       token: teacherToken, method: 'PATCH', body: { isActive: false },
     });
@@ -625,6 +698,12 @@ test('single-school parent engagement supports homework, private messages and po
       token: teacherToken, method: 'PATCH', body: { isActive: false },
     });
     assert.equal(manageOwn.status, 200);
+    const parentInboxAfterPollClose = await api('/api/notifications', { token: parentToken });
+    assert.ok(parentInboxAfterPollClose.data.notifications.some((item) =>
+      item.category === 'poll'
+      && item.sourceType === 'school-poll-status'
+      && item.sourceId.startsWith(assignedPoll.data.pollId + ':closed:')
+    ), 'Parents should be alerted when their poll is closed.');
     const manageAdminPoll = await api('/api/school-engagement/staff/polls/' + pollId + '/status', {
       token: teacherToken, method: 'PATCH', body: { isActive: false },
     });
