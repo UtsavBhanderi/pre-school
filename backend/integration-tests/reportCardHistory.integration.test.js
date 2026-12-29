@@ -26,6 +26,8 @@ test('report templates preserve saved student marks and historical grading scale
   const ReportCard = require('../models/ReportCard');
   const ParentAccount = require('../models/ParentAccount');
   const Subject = require('../models/Subject');
+  const Notification = require('../models/Notification');
+  const NotificationDelivery = require('../models/NotificationDelivery');
   await mongoose.connect(isolatedUri, { serverSelectionTimeoutMS: 10000 });
 
   const server = app.listen(0);
@@ -143,6 +145,26 @@ test('report templates preserve saved student marks and historical grading scale
       && item.sourceType === 'published-report-card'
       && item.sourceId.startsWith(String(historicalReport._id))
     ));
+
+    const unpublished = await api('/api/reportCard/' + historicalReport._id + '/unpublish', { method: 'POST' });
+    assert.equal(unpublished.status, 200);
+    const activeInbox = await api('/api/notifications', { token: parentToken });
+    assert.ok(!activeInbox.data.notifications.some((item) =>
+      item.category === 'report_card' && item.sourceId.startsWith(String(historicalReport._id))
+    ));
+
+    const publishedNotification = await Notification.findOne({
+      userId: parent._id,
+      sourceType: 'published-report-card',
+      sourceId: { $regex: '^' + String(historicalReport._id) + ':' },
+    }).lean();
+    assert.ok(publishedNotification);
+    assert.ok(publishedNotification.archivedAt);
+    assert.ok(publishedNotification.deliverySuppressedAt);
+    const emailDelivery = await NotificationDelivery.findOne({ notificationId: publishedNotification._id }).lean();
+    assert.ok(emailDelivery);
+    assert.equal(emailDelivery.status, 'skipped');
+    assert.match(emailDelivery.lastError, /unpublished by the school/i);
   });
 
   await t.test('templates include students admitted after creation and allow marks entry', async () => {

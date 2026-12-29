@@ -6,7 +6,7 @@ const ReportCard = require('../models/ReportCard');
 const Student = require('../models/Student');
 const Subject = require('../models/Subject');
 const { validateReportTemplate } = require('../utils/reportTemplateValidation');
-const { resolveParentUserIdsForStudent, safelyNotifyUsers } = require('../utils/notifications');
+const { resolveParentUserIdsForStudent, safelyNotifyUsers, safelySuppressNotificationsForSource } = require('../utils/notifications');
 
 const router = express.Router();
 
@@ -133,9 +133,18 @@ router.post('/:id/unpublish', async (req, res) => {
   try {
     const report = await ReportCard.findById(req.params.id);
     if (!report) return res.status(404).json({ message: 'Report template not found.' });
+    const wasPublished = Boolean(report.publishedAt);
     report.publishedAt = null;
     report.publishedBy = null;
     await report.save();
+    if (wasPublished) {
+      await safelySuppressNotificationsForSource({
+        sourceTypes: ['published-report-card', 'published-report-card-result'],
+        sourceId: String(report._id),
+        sourceIdPrefix: true,
+        reason: 'This report card has been unpublished by the school.',
+      });
+    }
     return res.json({ message: 'Report hidden from parent portals.', report: { _id: String(report._id), publishedAt: null } });
   } catch (error) {
     console.error('Unable to unpublish report template:', error?.name || 'database_error');
