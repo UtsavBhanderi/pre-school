@@ -252,7 +252,20 @@ async function resolveParentUserIdsForStudent(studentId) {
   return parents.map((parent) => String(parent._id));
 }
 
-async function safelySuppressNotificationsForSource({ sourceType, sourceId, reason = 'This school update is no longer active.' } = {}) {
+async function safelySuppressNotificationsForSource({
+  sourceType,
+  sourceTypes,
+  sourceId,
+  sourceIdPrefix = false,
+  reason = 'This school update is no longer active.',
+} = {}) {
+  const types = [...new Set((Array.isArray(sourceTypes) ? sourceTypes : [sourceType])
+    .map((value) => String(value || '').trim()).filter(Boolean))];
+  const id = String(sourceId || '').trim();
+  const safeReason = String(reason || 'This school update is no longer active.').trim().slice(0, 300);
+  if (!types.length || !id) return { suppressedCount: 0, emailSuppressedCount: 0 };
+  const sourceIdFilter = sourceIdPrefix
+    ? { $regex: '^' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\async function safelySuppressNotificationsForSource({ sourceType, sourceId, reason = 'This school update is no longer active.' } = {}) {
   const type = String(sourceType || '').trim();
   const id = String(sourceId || '').trim();
   const safeReason = String(reason || 'This school update is no longer active.').trim().slice(0, 300);
@@ -262,6 +275,14 @@ async function safelySuppressNotificationsForSource({ sourceType, sourceId, reas
     const matching = await Notification.find({
       sourceType: type,
       sourceId: id,
+      archivedAt: null,
+    }).select('_id').lean();') + '(?::|$)' }
+    : id;
+
+  try {
+    const matching = await Notification.find({
+      sourceType: { $in: types },
+      sourceId: sourceIdFilter,
       archivedAt: null,
     }).select('_id').lean();
     const notificationIds = matching.map((item) => item._id);
