@@ -1807,7 +1807,10 @@ test('parent family engagement is touch-friendly and completes family tasks on m
   const submittedVotes = [];
   const readMessages = [];
 
-  await page.addInitScript(() => localStorage.setItem('token', 'parent-browser-smoke-token'));
+  await page.context().addCookies([
+    { name: 'preschool_session', value: 'parent-browser-smoke-token', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'preschool_csrf', value: 'parent-browser-smoke-csrf', domain: '127.0.0.1', path: '/', sameSite: 'Lax' },
+  ]);
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
