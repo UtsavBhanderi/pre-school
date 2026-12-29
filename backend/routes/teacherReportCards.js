@@ -7,6 +7,7 @@ const Student = require('../models/Student');
 const Subject = require('../models/Subject');
 const { getLegacyTeacherScope } = require('../utils/legacyTeacherClass');
 const { validateStudentReportMarks, calculateStudentReportResult } = require('../utils/studentReportMarks');
+const { safelyNotifyStudentParents } = require('../utils/notifications');
 
 const router = express.Router();
 const legacyStudentFilter = { $or: [{ organizationId: null }, { organizationId: { $exists: false } }] };
@@ -41,7 +42,7 @@ function validIds(req, res) {
 
 async function findAssignedReport(reportId, standard) {
   return ReportCard.findOne({ _id: reportId, standard })
-    .select('reportName standard description students')
+    .select('reportName standard description students publishedAt')
     .lean();
 }
 
@@ -164,9 +165,25 @@ router.post('/:reportId/students/:studentId', async (req, res) => {
     if (!Array.isArray(student.marks)) student.marks = [];
     const existingIndex = student.marks.findIndex((item) => String(item.reportId || '') === String(report._id));
     const saved = { reportId: report._id, subjectData, ...result };
-    if (existingIndex === -1) student.marks.push(saved);
+    const isExistingResult = existingIndex !== -1;
+    if (!isExistingResult) student.marks.push(saved);
     else student.marks[existingIndex] = saved;
     await student.save();
+
+    if (report.publishedAt) {
+      const studentName = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ').trim() || 'Your child';
+      await safelyNotifyStudentParents(student._id, {
+        category: 'report_card',
+        title: isExistingResult ? 'Report card updated' : 'Report card now available',
+        message: isExistingResult
+          ? studentName + '’s ' + report.reportName + ' has been updated. View the latest result in the parent portal.'
+          : studentName + '’s ' + report.reportName + ' is now available in the parent portal.',
+        href: '/parent-portal',
+        priority: 'important',
+        sourceType: 'published-report-card-result',
+        sourceId: String(report._id) + ':' + String(student._id) + ':' + Date.now(),
+      });
+    }
 
     return res.json({ message: 'Student report card saved successfully.', ...result });
   } catch (error) {
