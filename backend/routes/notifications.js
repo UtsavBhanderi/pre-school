@@ -261,18 +261,30 @@ router.patch('/:id/archive', async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid notification.' });
   try {
     const archivedAt = new Date();
-    const item = await Notification.findOneAndUpdate({
+    const baseFilter = {
       _id: req.params.id,
       userId: req.user._id,
       archivedAt: null,
-    }, [{
-      $set: {
-        archivedAt,
-        // Archiving removes the item from the unread queue. Preserve an
-        // existing read timestamp while marking previously unread items read.
-        readAt: { $ifNull: ['$readAt', archivedAt] },
-      },
-    }], { new: true }).lean();
+    };
+
+    // Use ordinary atomic updates for compatibility with the repository's
+    // current Mongoose release. An unread item is archived and marked read in
+    // the same write; an already-read item keeps its original read timestamp.
+    let item = await Notification.findOneAndUpdate({
+      ...baseFilter,
+      $or: [{ readAt: null }, { readAt: { $exists: false } }],
+    }, {
+      $set: { archivedAt, readAt: archivedAt },
+    }, { new: true }).lean();
+
+    if (!item) {
+      item = await Notification.findOneAndUpdate({
+        ...baseFilter,
+        readAt: { $ne: null },
+      }, {
+        $set: { archivedAt },
+      }, { new: true }).lean();
+    }
     if (!item) return res.status(404).json({ message: 'Notification not found.' });
     return res.json({ message: 'Notification archived.' });
   } catch (error) {
