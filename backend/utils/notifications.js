@@ -263,7 +263,7 @@ async function safelySuppressNotificationsForSource({
     .map((value) => String(value || '').trim()).filter(Boolean))];
   const id = String(sourceId || '').trim();
   const safeReason = String(reason || 'This school update is no longer active.').trim().slice(0, 300);
-  if (!types.length || !id || (sourceIdPrefix && !/^[a-f0-9]{24}$/i.test(id))) {
+  if (!types.length || !id || (sourceIdPrefix && !/^[a-f0-9:-]+$/i.test(id))) {
     return { suppressedCount: 0, emailSuppressedCount: 0 };
   }
   const sourceIdFilter = sourceIdPrefix ? { $regex: '^' + id + '(?::|$)' } : id;
