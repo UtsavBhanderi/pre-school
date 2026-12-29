@@ -15,11 +15,41 @@ function retryDelayMs(attempts) {
 async function processOneNotificationEmail(options = {}) {
   const now = options.now || new Date();
   const staleLock = new Date(now.getTime() - LOCK_TIMEOUT_MS);
-  const delivery = await NotificationDelivery.findOneAndUpdate({
-    channel: 'email',
+  const eligibleDeliveryStates = {
     $or: [
       { status: 'pending', nextAttemptAt: { $lte: now } },
       { status: 'processing', lockedAt: { $lte: staleLock } },
+    ],
+  };
+  const attemptsExhausted = {
+    $expr: {
+      $gte: ['$attempts', { $ifNull: ['$maxAttempts', 5] }],
+    },
+  };
+
+  // A process can stop after claiming the final permitted attempt but before
+  // recording the SMTP result. Finalize that stale claim instead of allowing
+  // another worker to send attempt maxAttempts + 1.
+  await NotificationDelivery.updateMany({
+    channel: 'email',
+    $and: [eligibleDeliveryStates, attemptsExhausted],
+  }, {
+    $set: {
+      status: 'failed',
+      lockedAt: null,
+      lastError: 'Automatic email delivery attempt limit was reached.',
+    },
+  });
+
+  const delivery = await NotificationDelivery.findOneAndUpdate({
+    channel: 'email',
+    $and: [
+      eligibleDeliveryStates,
+      {
+        $expr: {
+          $lt: ['$attempts', { $ifNull: ['$maxAttempts', 5] }],
+        },
+      },
     ],
   }, {
     $set: { status: 'processing', lockedAt: now, lastError: '' },
