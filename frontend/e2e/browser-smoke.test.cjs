@@ -35,7 +35,9 @@ before(async () => {
   viteProcess = spawn(npm, ['run', 'dev', '--', '--host', '127.0.0.1', '--port', '4179', '--strictPort'], {
     cwd: process.cwd(),
     stdio: 'ignore',
-    env: { ...process.env, BROWSER: 'none' },
+    // Keep the mocked API same-site with the browser page so the tests
+    // exercise the real SameSite=Lax HttpOnly session-cookie path.
+    env: { ...process.env, BROWSER: 'none', VITE_API_BASE_URL: BASE_URL },
   });
   await waitForServer();
   browser = await chromium.launch({
