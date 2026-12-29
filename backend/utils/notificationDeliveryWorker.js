@@ -83,6 +83,7 @@ async function reconcileMissingNotificationEmailDeliveries(options = {}) {
     const notifications = await NotificationModel.find({
       emailDeliveryRequested: true,
       emailDeliveryQueuedAt: null,
+      archivedAt: null,
       deliverySuppressedAt: null,
     }).sort({ createdAt: 1, _id: 1 }).limit(batchSize).lean();
 
@@ -240,11 +241,13 @@ async function processOneNotificationEmail(options = {}) {
   const [preference, user, notification] = await Promise.all([
     PreferenceModel.findOne({ userId: delivery.userId }).select('emailEnabled').lean(),
     UserModel.findById(delivery.userId).select('email status').lean(),
-    NotificationModel.findById(delivery.notificationId).select('availableAt deliverySuppressedAt deliverySuppressionReason').lean(),
+    NotificationModel.findById(delivery.notificationId).select('availableAt archivedAt deliverySuppressedAt deliverySuppressionReason').lean(),
   ]);
   let skipReason = '';
   if (!notification) {
     skipReason = 'The in-app notification no longer exists.';
+  } else if (notification.archivedAt) {
+    skipReason = 'The in-app notification was archived before email delivery.';
   } else if (notification.deliverySuppressedAt) {
     skipReason = notification.deliverySuppressionReason || 'This school update is no longer active.';
   } else if (notification.availableAt && new Date(notification.availableAt) > now) {
