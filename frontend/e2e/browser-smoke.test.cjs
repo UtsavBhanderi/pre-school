@@ -967,7 +967,10 @@ test('single-school release does not expose organization signup or invitation sc
 
 test('single-school parent portal opens with family-scoped child information on mobile', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-  await page.addInitScript(() => localStorage.setItem('token', 'parent-browser-smoke-token'));
+  await page.context().addCookies([
+    { name: 'preschool_session', value: 'parent-browser-smoke-token', url: BASE_URL, httpOnly: true, sameSite: 'Lax' },
+    { name: 'preschool_csrf', value: 'parent-browser-smoke-csrf', url: BASE_URL, sameSite: 'Lax' },
+  ]);
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -1815,6 +1818,7 @@ test('parent family engagement is touch-friendly and completes family tasks on m
 
     if (path === '/api/auth/me' && method === 'GET') {
       body = {
+        csrfToken: 'parent-browser-smoke-csrf',
         user: {
           id: 'parent-user-1',
           username: 'Riya Patel',
@@ -1981,8 +1985,8 @@ test('parent family engagement is touch-friendly and completes family tasks on m
   // A direct school message can be marked read.
   await tabs.getByRole('tab', { name: 'Messages', exact: true }).click();
   await page.getByRole('button', { name: 'Mark as read' }).click();
-  assert.deepEqual(readMessages, ['school-message-1']);
   await page.getByText('Read', { exact: true }).waitFor();
+  assert.deepEqual(readMessages, ['school-message-1']);
 
   // School notices remain accessible inside the same engagement area.
   await tabs.getByRole('tab', { name: 'School notices' }).click();
