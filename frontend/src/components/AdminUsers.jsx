@@ -1,11 +1,12 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import axios from "axios";
-import { API_BASE_URL } from "../api.js";
+import { createAuthenticatedApi } from "../api.js";
 import { AuthContext } from "../context/AuthContext";
 import {
   MdPersonAddAlt1, MdManageAccounts, MdEdit, MdSave, MdClose,
   MdRefresh, MdHistory, MdShield, MdCheckCircle, MdBlock, MdFamilyRestroom, MdContentCopy,
 } from "react-icons/md";
+
+const api = createAuthenticatedApi();
 
 const EMPTY_FORM = { username: "", email: "", password: "", role: "teacher", teacherProfileId: "", standard: "" };
 const EMPTY_EDIT = { role: "teacher", status: "active", reason: "" };
@@ -68,7 +69,7 @@ export default function AdminUsers() {
   const fetchUsers = useCallback(async () => {
     setLoadingUsers(true);
     try {
-      const response = await axios.get(API_BASE_URL + "/api/userDetailsself");
+      const response = await api.get("/api/userDetailsself");
       setUsers(Array.isArray(response.data) ? response.data : []);
       setErrorMessage("");
     } catch (error) {
@@ -81,7 +82,7 @@ export default function AdminUsers() {
   const fetchAudit = useCallback(async () => {
     setLoadingAudit(true);
     try {
-      const response = await axios.get(API_BASE_URL + "/api/userDetailsself/audit");
+      const response = await api.get("/api/userDetailsself/audit");
       setAuditEvents(Array.isArray(response.data) ? response.data : []);
       setAuditError("");
     } catch (error) {
@@ -95,7 +96,7 @@ export default function AdminUsers() {
   const fetchTeacherOptions = useCallback(async () => {
     setLoadingTeacherOptions(true);
     try {
-      const response = await axios.get(API_BASE_URL + "/api/teachers/account-options");
+      const response = await api.get("/api/teachers/account-options");
       setTeacherOptions({ profiles: Array.isArray(response.data?.profiles) ? response.data.profiles : [], standards: Array.isArray(response.data?.standards) ? response.data.standards : [] });
       setTeacherOptionsError("");
     } catch (error) {
@@ -114,7 +115,7 @@ export default function AdminUsers() {
 
   useEffect(() => {
     let active = true;
-    axios.get(API_BASE_URL + "/api/parent-access/config")
+    api.get("/api/parent-access/config")
       .then((response) => {
         if (active) setParentAccessUrl(response.data?.parentAccessUrl || "");
       })
@@ -158,7 +159,7 @@ export default function AdminUsers() {
     setSuccessMessage("");
 
     try {
-      const response = await axios.post(API_BASE_URL + "/api/auth/register", {
+      const response = await api.post("/api/auth/register", {
         username: formData.username.trim(),
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
@@ -215,7 +216,7 @@ export default function AdminUsers() {
     if (savingAssignment) return;
     setSavingAssignment(true); setErrorMessage(""); setSuccessMessage("");
     try {
-      const response = await axios.patch(API_BASE_URL + "/api/userDetailsself/" + encodeURIComponent(account._id) + "/teacher-assignment", assignmentDraft);
+      const response = await api.patch("/api/userDetailsself/" + encodeURIComponent(account._id) + "/teacher-assignment", assignmentDraft);
       setSuccessMessage(response.data?.message || "Teacher class assignment saved successfully.");
       cancelAssignment();
       await refreshData();
@@ -241,8 +242,8 @@ export default function AdminUsers() {
     setErrorMessage("");
     setSuccessMessage("");
     try {
-      const response = await axios.patch(
-        API_BASE_URL + "/api/userDetailsself/" + encodeURIComponent(account._id),
+      const response = await api.patch(
+        "/api/userDetailsself/" + encodeURIComponent(account._id),
         editDraft,
       );
       setSuccessMessage(response.data?.message || "Access updated successfully.");
