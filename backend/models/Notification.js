@@ -17,6 +17,8 @@ const NotificationSchema = new mongoose.Schema({
   sourceId: { type: String, trim: true, maxlength: 120, default: '' },
   dedupeKey: { type: String, required: true, trim: true, maxlength: 220 },
   availableAt: { type: Date, default: Date.now, required: true },
+  deliverySuppressedAt: { type: Date, default: null },
+  deliverySuppressionReason: { type: String, trim: true, maxlength: 300, default: '' },
   readAt: { type: Date, default: null },
   archivedAt: { type: Date, default: null },
   metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
