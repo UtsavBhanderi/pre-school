@@ -64,6 +64,7 @@ async function mockSchoolApi(page, { rejectLogin = false, userRole = 'admin', re
     const url = new URL(request.url());
     let status = 200;
     let body = {};
+    const responseHeaders = {};
 
     if (url.pathname === '/api/auth/login' && request.method() === 'POST') {
       const credentials = request.postDataJSON();
@@ -71,10 +72,12 @@ async function mockSchoolApi(page, { rejectLogin = false, userRole = 'admin', re
         status = 401;
         body = { message: 'Invalid email or password.' };
       } else {
-        body = { token: 'browser-smoke-token' };
+        responseHeaders['set-cookie'] = 'preschool_session=browser-smoke-token; Path=/; HttpOnly; SameSite=Lax';
+        body = { authenticated: true };
       }
     } else if (url.pathname === '/api/auth/me' && request.method() === 'GET') {
       body = {
+        csrfToken: 'browser-smoke-csrf',
         user: {
           id: 'browser-smoke-' + userRole,
           username: userRole === 'teacher' ? 'Demo Teacher' : 'Demo Admin',
@@ -152,6 +155,7 @@ async function mockSchoolApi(page, { rejectLogin = false, userRole = 'admin', re
 
     await route.fulfill({
       status,
+      headers: responseHeaders,
       contentType: 'application/json; charset=utf-8',
       body: JSON.stringify(body),
     });
@@ -352,13 +356,17 @@ test('successful administrator login reaches the task-first dashboard', async ()
   await page.close();
 });
 
-test('report-card pages send the authenticated session token', async () => {
+test('report-card pages use the HttpOnly browser session cookie', async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const reportRequests = [];
   await mockSchoolApi(page, {
     requestObserver: (request) => {
       if (new URL(request.url()).pathname.startsWith('/api/reportCard')) {
-        reportRequests.push({ path: new URL(request.url()).pathname, token: request.headers()['x-auth-token'] || '' });
+        reportRequests.push({
+          path: new URL(request.url()).pathname,
+          cookie: request.headers()['cookie'] || '',
+          authHeader: request.headers()['x-auth-token'] || '',
+        });
       }
     },
   });
@@ -370,8 +378,11 @@ test('report-card pages send the authenticated session token', async () => {
   await page.goto(BASE_URL + '/dashboard/createReport');
   await page.getByRole('heading', { name: 'Report cards' }).waitFor();
   await page.waitForFunction(() => document.querySelector('.report-create-form'));
-  assert.ok(reportRequests.some((request) => request.path === '/api/reportCard' && request.token === 'browser-smoke-token'),
-    'The report-card list request must include the signed-in session token.');
+  assert.ok(reportRequests.some((request) =>
+    request.path === '/api/reportCard'
+    && request.cookie.includes('preschool_session=browser-smoke-token')
+    && request.authHeader === ''
+  ), 'The report-card list request must use the HttpOnly session cookie, not an Authorization header.');
   await page.close();
 });
 
@@ -1064,12 +1075,14 @@ test('single-school parent portal opens with family-scoped child information on 
 test('parent can sign in directly with a GR number and registered mobile without registration or a password', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   let submittedCredentials = null;
+  let authenticatedCookie = '';
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     let status = 200;
     let body = {};
+    const responseHeaders = {};
 
     if (url.pathname === '/api/parent-access/config' && request.method() === 'GET') {
       body = {
@@ -1079,9 +1092,12 @@ test('parent can sign in directly with a GR number and registered mobile without
       };
     } else if (url.pathname === '/api/parent-access/login' && request.method() === 'POST') {
       submittedCredentials = request.postDataJSON();
-      body = { token: 'passwordless-parent-smoke-token' };
+      responseHeaders['set-cookie'] = 'preschool_session=passwordless-parent-smoke-token; Path=/; HttpOnly; SameSite=Lax';
+      body = { authenticated: true };
     } else if (url.pathname === '/api/auth/me' && request.method() === 'GET') {
+      authenticatedCookie = request.headers()['cookie'] || '';
       body = {
+        csrfToken: 'passwordless-parent-smoke-csrf',
         user: {
           id: 'parent-smoke-user',
           username: 'Disha Patel',
@@ -1119,6 +1135,7 @@ test('parent can sign in directly with a GR number and registered mobile without
 
     await route.fulfill({
       status,
+      headers: responseHeaders,
       contentType: 'application/json; charset=utf-8',
       body: JSON.stringify(body),
     });
@@ -1140,6 +1157,9 @@ test('parent can sign in directly with a GR number and registered mobile without
     identifier: 'GR-1001',
     phone: '9876543210',
   }, 'Parent login should send only the school slug, GR/email identifier and registered mobile.');
+  assert.ok(authenticatedCookie.includes('preschool_session=passwordless-parent-smoke-token'),
+    'The parent session should be restored from the HttpOnly cookie.');
+
   assert.equal(await page.getByLabel(/password/i).count(), 0,
     'Passwordless parent access must not ask for a password.');
   assert.equal(await page.getByRole('link', { name: /registration/i }).count(), 0,
