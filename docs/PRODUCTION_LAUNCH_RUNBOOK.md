@@ -19,6 +19,8 @@ The frontend and API may be hosted separately. Configure the frontend's `VITE_AP
 
 The API security headers in `backend/middleware/requestSecurity.js` apply to Express API responses. They do not configure the static frontend host's Content Security Policy or HTTPS settings; configure those separately at the frontend host/CDN.
 
+Browser sign-in uses an `HttpOnly` session cookie and CSRF protection; the frontend and API must use credentialed requests. Existing browser users must sign in once after the cookie-session release because the previous local-storage bearer token is discarded. See `API_SECURITY.md` for the cookie and CSRF behavior.
+
 ## 2. Production environment
 
 Copy `backend/.env.example` into the backend secret manager/environment configuration. Do not commit production credentials or paste credential-bearing connection strings into tickets, logs or chat.
@@ -33,6 +35,7 @@ Set and verify:
 | `JWT_SECRET` | Unique, non-placeholder random secret, at least 32 characters |
 | `PRIVATE_MEDIA_SECRET` | Different unique random secret, at least 32 characters |
 | `FRONTEND_ORIGIN` | Exact HTTPS browser origins, comma-separated; no wildcard |
+| `SESSION_COOKIE_SAME_SITE` | Optional; defaults to `lax` for same-site frontend/API hosting. Use `none` only when frontend and API are genuinely cross-site; production cookies remain `Secure`. |
 | `FRONTEND_URL` | Canonical HTTPS frontend origin, with no path |
 | `API_PUBLIC_URL` | Canonical HTTPS API origin, with no path |
 | `SCHOOL_TIME_ZONE` | School's IANA timezone; use `Asia/Kolkata` for an Indian school |
