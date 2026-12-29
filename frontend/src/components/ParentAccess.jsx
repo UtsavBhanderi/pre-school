@@ -58,7 +58,7 @@ export default function ParentAccess() {
         schoolSlug: school?.slug || schoolSlug,
         identifier: identifier.trim(),
         phone: phone.trim(),
-      });
+      }, { withCredentials: true });
       if (!response.data?.user) throw new Error("The school could not create a secure parent session.");
       await setSession();
       navigate("/parent-portal", { replace: true });
