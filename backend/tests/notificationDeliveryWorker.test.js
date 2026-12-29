@@ -160,6 +160,7 @@ function makeQueueRecoveryModels(notifications, users, preferences) {
         find: (filter) => {
           assert.equal(filter.emailDeliveryRequested, true);
           assert.equal(filter.emailDeliveryQueuedAt, null);
+          assert.equal(filter.archivedAt, null);
           assert.equal(filter.deliverySuppressedAt, null);
           return query(notifications);
         },
@@ -239,6 +240,72 @@ test('notification email queue recovery reconstructs missing jobs without overri
   assert.equal(state.markerUpdate.getTime(), now.getTime());
 });
 
+test('archived in-app notifications are never recovered into the email queue', async () => {
+  const { reconcileMissingNotificationEmailDeliveries } = require('../utils/notificationDeliveryWorker');
+  let capturedFilter;
+  const models = {
+    Notification: {
+      find: (filter) => {
+        capturedFilter = filter;
+        return {
+          sort() { return this; },
+          limit() { return this; },
+          lean: async () => [],
+        };
+      },
+    },
+    NotificationDelivery: {},
+    User: {},
+    NotificationPreference: {},
+  };
+  const result = await reconcileMissingNotificationEmailDeliveries({ models });
+  assert.deepEqual(result, { examinedCount: 0, queuedCount: 0, skippedCount: 0 });
+  assert.equal(capturedFilter.archivedAt, null);
+  assert.equal(capturedFilter.deliverySuppressedAt, null);
+});
+
+test('the email worker skips an alert archived before the delivery attempt', async () => {
+  const state = {
+    _id: 'delivery-archived',
+    notificationId: 'notification-archived',
+    userId: 'user-archived',
+    channel: 'email',
+    status: 'pending',
+    attempts: 0,
+    retries: 0,
+    maxAttempts: 5,
+    recipient: 'family@example.test',
+    subject: 'School update',
+    text: 'This archived alert must not be emailed.',
+    html: '',
+  };
+  const models = makeWorkerModels(state);
+  models.Notification.findById = () => ({
+    select() { return this; },
+    lean: async () => ({ archivedAt: new Date(), availableAt: null, deliverySuppressedAt: null }),
+  });
+  let sendCount = 0;
+  const result = await processOneNotificationEmail({
+    now: new Date('2026-12-29T10:00:00.000Z'),
+    models,
+    createLockToken: () => 'archived-alert-token',
+    emailHelpers: {
+      isNotificationEmailEnabled: () => true,
+      isValidEmailAddress: () => true,
+    },
+    sender: async () => { sendCount += 1; return { sent: true }; },
+  });
+  assert.deepEqual(result, {
+    processed: true,
+    sent: false,
+    skipped: true,
+    id: 'delivery-archived',
+  });
+  assert.equal(sendCount, 0);
+  assert.equal(state.status, 'skipped');
+  assert.match(state.lastError, /archived before email delivery/i);
+});
+
 test('notification email queue recovery does not recreate records already marked as email opt-out', async () => {
   const { reconcileMissingNotificationEmailDeliveries } = require('../utils/notificationDeliveryWorker');
   let queryFilter;
@@ -260,4 +327,5 @@ test('notification email queue recovery does not recreate records already marked
   const result = await reconcileMissingNotificationEmailDeliveries({ models });
   assert.deepEqual(result, { examinedCount: 0, queuedCount: 0, skippedCount: 0 });
   assert.equal(queryFilter.emailDeliveryRequested, true);
+  assert.equal(queryFilter.archivedAt, null);
 });
