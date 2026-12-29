@@ -17,6 +17,7 @@ const NotificationDeliverySchema = new mongoose.Schema({
   maxAttempts: { type: Number, min: 1, max: 10, default: 5 },
   nextAttemptAt: { type: Date, default: Date.now },
   lockedAt: { type: Date, default: null },
+  lockToken: { type: String, trim: true, maxlength: 64, default: '' },
   sentAt: { type: Date, default: null },
   lastError: { type: String, trim: true, maxlength: 500, default: '' },
   dedupeKey: { type: String, required: true, unique: true, trim: true, maxlength: 260 },

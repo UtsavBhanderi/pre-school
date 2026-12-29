@@ -166,6 +166,7 @@ router.patch('/deliveries/:id/retry', notificationDeliveryRetryRateLimit, async 
         attempts: 0,
         nextAttemptAt: new Date(),
         lockedAt: null,
+        lockToken: '',
         lastError: '',
       },
       $inc: { retries: 1, manualRetries: 1 },

@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const NotificationDelivery = require('../models/NotificationDelivery');
 const Notification = require('../models/Notification');
 const NotificationPreference = require('../models/NotificationPreference');
@@ -13,9 +14,61 @@ function retryDelayMs(attempts) {
   return Math.min(MAX_BACKOFF_MS, 30 * 1000 * (2 ** Math.max(0, attempts - 1)));
 }
 
+function createLockToken() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+function updateWasMatched(result) {
+  if (typeof result?.matchedCount === 'number') return result.matchedCount > 0;
+  if (typeof result?.n === 'number') return result.n > 0;
+  return Number(result?.modifiedCount || 0) > 0;
+}
+
+async function updateOwnedDelivery(DeliveryModel, deliveryId, lockToken, update) {
+  const result = await DeliveryModel.updateOne({
+    _id: deliveryId,
+    status: 'processing',
+    lockToken,
+  }, update);
+  return updateWasMatched(result);
+}
+
+function startLeaseHeartbeat(DeliveryModel, deliveryId, lockToken, intervalMs) {
+  if (!intervalMs || intervalMs < 1000) return () => {};
+  let heartbeatInFlight = false;
+  const timer = setInterval(async () => {
+    if (heartbeatInFlight) return;
+    heartbeatInFlight = true;
+    try {
+      await DeliveryModel.updateOne({
+        _id: deliveryId,
+        status: 'processing',
+        lockToken,
+      }, { $set: { lockedAt: new Date() } });
+    } catch (error) {
+      // Final writes still require the original token, so a worker that loses
+      // its lease cannot overwrite the worker that takes over the delivery.
+    } finally {
+      heartbeatInFlight = false;
+    }
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 async function processOneNotificationEmail(options = {}) {
-  const now = options.now || new Date();
-  const staleLock = new Date(now.getTime() - LOCK_TIMEOUT_MS);
+  const now = options.now instanceof Date ? options.now : new Date();
+  const lockTimeoutMs = Number(options.lockTimeoutMs) > 0 ? Number(options.lockTimeoutMs) : LOCK_TIMEOUT_MS;
+  const staleLock = new Date(now.getTime() - lockTimeoutMs);
+  const models = options.models || {};
+  const DeliveryModel = models.NotificationDelivery || NotificationDelivery;
+  const NotificationModel = models.Notification || Notification;
+  const PreferenceModel = models.NotificationPreference || NotificationPreference;
+  const UserModel = models.User || User;
+  const emailHelpers = options.emailHelpers || {};
+  const emailEnabled = emailHelpers.isNotificationEmailEnabled || isNotificationEmailEnabled;
+  const validEmail = emailHelpers.isValidEmailAddress || isValidEmailAddress;
+  const sender = options.sender || emailHelpers.sendNotificationEmail || sendNotificationEmail;
   const eligibleDeliveryStates = {
     $or: [
       { status: 'pending', nextAttemptAt: { $lte: now } },
@@ -23,37 +76,32 @@ async function processOneNotificationEmail(options = {}) {
     ],
   };
   const attemptsExhausted = {
-    $expr: {
-      $gte: ['$attempts', { $ifNull: ['$maxAttempts', 5] }],
-    },
+    $expr: { $gte: ['$attempts', { $ifNull: ['$maxAttempts', 5] }] },
   };
 
-  // A process can stop after claiming the final permitted attempt but before
-  // recording the SMTP result. Finalize that stale claim instead of allowing
-  // another worker to send attempt maxAttempts + 1.
-  await NotificationDelivery.updateMany({
+  // Finalize a stale claim that already consumed the final permitted attempt.
+  await DeliveryModel.updateMany({
     channel: 'email',
     $and: [eligibleDeliveryStates, attemptsExhausted],
   }, {
     $set: {
       status: 'failed',
       lockedAt: null,
+      lockToken: '',
       lastError: 'Automatic email delivery attempt limit was reached.',
     },
   });
 
-  const delivery = await NotificationDelivery.findOneAndUpdate({
+  // A fresh lease token prevents an older worker from writing after takeover.
+  const lockToken = (options.createLockToken || createLockToken)();
+  const delivery = await DeliveryModel.findOneAndUpdate({
     channel: 'email',
     $and: [
       eligibleDeliveryStates,
-      {
-        $expr: {
-          $lt: ['$attempts', { $ifNull: ['$maxAttempts', 5] }],
-        },
-      },
+      { $expr: { $lt: ['$attempts', { $ifNull: ['$maxAttempts', 5] }] } },
     ],
   }, {
-    $set: { status: 'processing', lockedAt: now, lastError: '' },
+    $set: { status: 'processing', lockedAt: now, lastError: '', lockToken },
     $inc: { attempts: 1 },
   }, {
     new: true,
@@ -62,12 +110,11 @@ async function processOneNotificationEmail(options = {}) {
 
   if (!delivery) return { processed: false };
 
-  // Re-check the account and school preferences immediately before sending.
-  // This makes opting out effective even for email already waiting in the queue.
+  const ownership = { _id: delivery._id, status: 'processing', lockToken };
   const [preference, user, notification] = await Promise.all([
-    NotificationPreference.findOne({ userId: delivery.userId }).select('emailEnabled').lean(),
-    User.findById(delivery.userId).select('email status').lean(),
-    Notification.findById(delivery.notificationId).select('availableAt deliverySuppressedAt deliverySuppressionReason').lean(),
+    PreferenceModel.findOne({ userId: delivery.userId }).select('emailEnabled').lean(),
+    UserModel.findById(delivery.userId).select('email status').lean(),
+    NotificationModel.findById(delivery.notificationId).select('availableAt deliverySuppressedAt deliverySuppressionReason').lean(),
   ]);
   let skipReason = '';
   if (!notification) {
@@ -80,60 +127,87 @@ async function processOneNotificationEmail(options = {}) {
     skipReason = 'Recipient account no longer exists.';
   } else if (user.status === 'suspended') {
     skipReason = 'Recipient account has been suspended.';
-  } else if (!isNotificationEmailEnabled()) {
+  } else if (!emailEnabled()) {
     skipReason = 'School email notifications are disabled.';
   } else if (preference?.emailEnabled === false) {
     skipReason = 'This user has disabled email notifications.';
-  } else if (!isValidEmailAddress(user?.email)) {
+  } else if (!validEmail(user?.email)) {
     skipReason = 'This account does not have a valid email address.';
   }
 
   if (skipReason) {
-    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
-      $set: { status: 'skipped', lockedAt: null, lastError: skipReason },
+    const finalized = await updateOwnedDelivery(DeliveryModel, delivery._id, lockToken, {
+      $set: { status: 'skipped', lockedAt: null, lockToken: '', lastError: skipReason },
     });
+    if (!finalized) return { processed: true, sent: false, stale: true, id: String(delivery._id) };
     return { processed: true, sent: false, skipped: true, id: String(delivery._id) };
   }
 
   const currentEmail = String(user.email).trim().toLowerCase();
   if (currentEmail !== String(delivery.recipient || '').trim().toLowerCase()) {
-    delivery.recipient = currentEmail;
-    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+    const recipientUpdated = await updateOwnedDelivery(DeliveryModel, delivery._id, lockToken, {
       $set: { recipient: currentEmail },
     });
+    if (!recipientUpdated) return { processed: true, sent: false, stale: true, id: String(delivery._id) };
+    delivery.recipient = currentEmail;
   }
 
-  // A status change may suppress this delivery while the worker is checking
-  // the recipient. Do not send unless this worker still owns the processing lock.
-  const stillProcessing = await NotificationDelivery.exists({ _id: delivery._id, status: 'processing' });
-  if (!stillProcessing) return { processed: true, sent: false, skipped: true, id: String(delivery._id) };
+  // A suppression or replacement may happen while preferences are checked.
+  const stillProcessing = await DeliveryModel.exists(ownership);
+  if (!stillProcessing) return { processed: true, sent: false, stale: true, id: String(delivery._id) };
 
-  const result = await (options.sender || sendNotificationEmail)(delivery, options.senderOptions || {});
+  const defaultHeartbeat = Math.max(1000, Math.floor(lockTimeoutMs / 3));
+  const heartbeatIntervalMs = options.heartbeatIntervalMs === 0
+    ? 0
+    : (Number(options.heartbeatIntervalMs) > 0 ? Number(options.heartbeatIntervalMs) : defaultHeartbeat);
+  const stopHeartbeat = startLeaseHeartbeat(DeliveryModel, delivery._id, lockToken, heartbeatIntervalMs);
+  let result;
+  try {
+    result = await sender(delivery, options.senderOptions || {});
+  } catch (error) {
+    result = {
+      sent: false,
+      permanent: false,
+      reason: String(error?.code || error?.name || 'mail_error').slice(0, 200),
+    };
+  } finally {
+    stopHeartbeat();
+  }
+
   if (result?.sent) {
-    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
-      $set: { status: 'sent', sentAt: new Date(), lockedAt: null, lastError: '' },
+    const finalized = await updateOwnedDelivery(DeliveryModel, delivery._id, lockToken, {
+      $set: { status: 'sent', sentAt: new Date(), lockedAt: null, lockToken: '', lastError: '' },
     });
+    if (!finalized) return { processed: true, sent: false, stale: true, id: String(delivery._id) };
     return { processed: true, sent: true, id: String(delivery._id) };
   }
 
   const permanent = Boolean(result?.permanent);
   const exhausted = delivery.attempts >= delivery.maxAttempts;
   if (permanent || exhausted) {
-    await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
-      $set: { status: 'failed', lockedAt: null, lastError: String(result?.reason || 'Email delivery failed').slice(0, 500) },
+    const finalized = await updateOwnedDelivery(DeliveryModel, delivery._id, lockToken, {
+      $set: {
+        status: 'failed',
+        lockedAt: null,
+        lockToken: '',
+        lastError: String(result?.reason || 'Email delivery failed').slice(0, 500),
+      },
     });
+    if (!finalized) return { processed: true, sent: false, stale: true, id: String(delivery._id) };
     return { processed: true, sent: false, failed: true, id: String(delivery._id) };
   }
 
-  await NotificationDelivery.updateOne({ _id: delivery._id, status: 'processing' }, {
+  const requeued = await updateOwnedDelivery(DeliveryModel, delivery._id, lockToken, {
     $set: {
       status: 'pending',
       lockedAt: null,
+      lockToken: '',
       lastError: String(result?.reason || 'Email delivery failed').slice(0, 500),
       nextAttemptAt: new Date(now.getTime() + retryDelayMs(delivery.attempts)),
     },
     $inc: { retries: 1 },
   });
+  if (!requeued) return { processed: true, sent: false, stale: true, id: String(delivery._id) };
   return { processed: true, sent: false, retrying: true, id: String(delivery._id) };
 }
 

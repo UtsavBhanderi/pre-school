@@ -285,7 +285,7 @@ async function safelySuppressNotificationsForSource({
       ),
       NotificationDelivery.updateMany(
         { notificationId: { $in: notificationIds }, status: { $in: ['pending', 'processing', 'failed', 'skipped'] } },
-        { $set: { status: 'skipped', lockedAt: null, lastError: safeReason } },
+        { $set: { status: 'skipped', lockedAt: null, lockToken: '', lastError: safeReason } },
       ),
     ]);
     return {
