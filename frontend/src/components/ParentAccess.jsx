@@ -59,7 +59,8 @@ export default function ParentAccess() {
         identifier: identifier.trim(),
         phone: phone.trim(),
       }, { withCredentials: true });
-      if (!response.data?.user) throw new Error("The school could not create a secure parent session.");
+      // The cookie is the login result. Confirm it against /api/auth/me
+      // instead of requiring the login response to duplicate account details.
       await setSession();
       navigate("/parent-portal", { replace: true });
     } catch (error) {
