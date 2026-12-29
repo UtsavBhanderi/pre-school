@@ -541,37 +541,38 @@ router.patch('/staff/homework/:id/status', async (req, res) => {
       filter.createdBy = req.user._id;
       filter.standard = scope.standard;
     }
+    const existingAssignment = await HomeworkAssignment.findOne(filter).select('isActive');
+    if (!existingAssignment) return res.status(404).json({ message: 'Homework record not found or you do not manage this assignment.' });
+    const previousActive = existingAssignment.isActive !== false;
     const assignment = await HomeworkAssignment.findOneAndUpdate(
       filter,
       { $set: { isActive: req.body.isActive } },
       { new: true, runValidators: true },
     );
     if (!assignment) return res.status(404).json({ message: 'Homework record not found or you do not manage this assignment.' });
-    if (assignment.isActive !== (req.body.isActive === true)) {
-      // The persisted value already reflects the requested state; notify only
-      // after the status transition has actually changed the record.
-    }
-    if (assignment.isActive === false && req.body.isActive === false) {
-      await safelySuppressNotificationsForSource({
-        sourceType: 'homework-assignment',
-        sourceId: String(assignment._id),
-        reason: 'This homework assignment was archived before delivery.',
+    if (previousActive !== assignment.isActive) {
+      if (!assignment.isActive) {
+        await safelySuppressNotificationsForSource({
+          sourceType: 'homework-assignment',
+          sourceId: String(assignment._id),
+          reason: 'This homework assignment was archived before delivery.',
+        });
+      }
+      const statusChangedAt = Date.now();
+      await safelyNotifyAudience({
+        audience: 'parents',
+        standard: assignment.standard || 'all',
+        category: 'homework',
+        title: assignment.isActive ? 'Homework is available again' : 'Homework withdrawn',
+        message: assignment.isActive
+          ? 'The homework assignment "' + assignment.title + '" is available again.'
+          : 'The homework assignment "' + assignment.title + '" has been archived by the school.',
+        href: '/parent-portal',
+        priority: 'important',
+        sourceType: 'homework-assignment-status',
+        sourceId: String(assignment._id) + ':' + (assignment.isActive ? 'active:' : 'archived:') + statusChangedAt,
       });
     }
-    const statusChangedAt = Date.now();
-    await safelyNotifyAudience({
-      audience: 'parents',
-      standard: assignment.standard || 'all',
-      category: 'homework',
-      title: assignment.isActive ? 'Homework is available again' : 'Homework withdrawn',
-      message: assignment.isActive
-        ? 'The homework assignment "' + assignment.title + '" is available again.'
-        : 'The homework assignment "' + assignment.title + '" has been archived by the school.',
-      href: '/parent-portal',
-      priority: 'important',
-      sourceType: 'homework-assignment-status',
-      sourceId: String(assignment._id) + ':' + (assignment.isActive ? 'active:' : 'archived:') + statusChangedAt,
-    });
     return res.json({ message: assignment.isActive ? 'Homework published.' : 'Homework archived.' });
   } catch (error) {
     return res.status(503).json({ message: 'Homework status could not be updated.' });
