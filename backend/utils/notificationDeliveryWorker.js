@@ -1,6 +1,7 @@
 'use strict';
 
 const NotificationDelivery = require('../models/NotificationDelivery');
+const Notification = require('../models/Notification');
 const NotificationPreference = require('../models/NotificationPreference');
 const User = require('../models/User');
 const { isNotificationEmailEnabled, isValidEmailAddress, sendNotificationEmail } = require('./notificationEmail');
@@ -63,12 +64,19 @@ async function processOneNotificationEmail(options = {}) {
 
   // Re-check the account and school preferences immediately before sending.
   // This makes opting out effective even for email already waiting in the queue.
-  const [preference, user] = await Promise.all([
+  const [preference, user, notification] = await Promise.all([
     NotificationPreference.findOne({ userId: delivery.userId }).select('emailEnabled').lean(),
     User.findById(delivery.userId).select('email status').lean(),
+    Notification.findById(delivery.notificationId).select('availableAt deliverySuppressedAt deliverySuppressionReason').lean(),
   ]);
   let skipReason = '';
-  if (!user) {
+  if (!notification) {
+    skipReason = 'The in-app notification no longer exists.';
+  } else if (notification.deliverySuppressedAt) {
+    skipReason = notification.deliverySuppressionReason || 'This school update is no longer active.';
+  } else if (notification.availableAt && new Date(notification.availableAt) > now) {
+    skipReason = 'The notification is not available for delivery yet.';
+  } else if (!user) {
     skipReason = 'Recipient account no longer exists.';
   } else if (user.status === 'suspended') {
     skipReason = 'Recipient account has been suspended.';
@@ -94,6 +102,11 @@ async function processOneNotificationEmail(options = {}) {
       $set: { recipient: currentEmail },
     });
   }
+
+  // A status change may suppress this delivery while the worker is checking
+  // the recipient. Do not send unless this worker still owns the processing lock.
+  const stillProcessing = await NotificationDelivery.exists({ _id: delivery._id, status: 'processing' });
+  if (!stillProcessing) return { processed: true, sent: false, skipped: true, id: String(delivery._id) };
 
   const result = await (options.sender || sendNotificationEmail)(delivery, options.senderOptions || {});
   if (result?.sent) {
