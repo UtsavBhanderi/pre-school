@@ -157,7 +157,13 @@ router.patch('/deliveries/:id/retry', notificationDeliveryRetryRateLimit, async 
       channel: 'email',
       $or: [
         { status: 'failed' },
-        { status: 'skipped', lastError: 'SMTP is not fully configured.' },
+        {
+          status: 'skipped',
+          lastError: { $in: [
+            'SMTP is not fully configured.',
+            'School email notifications are disabled.',
+          ] },
+        },
       ],
       $and: [manualNotificationRetryLimitFilter()],
     }, {
