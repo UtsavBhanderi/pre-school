@@ -36,6 +36,7 @@ export default function VerifyOrganizationSignup() {
     fetch(API_BASE_URL + "/api/organizations/signup/inspect", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+          credentials: "include",
       body: JSON.stringify({ token }),
     })
       .then((response) => response.json().then((data) => ({ response, data })))
@@ -74,8 +75,8 @@ export default function VerifyOrganizationSignup() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Your preschool workspace could not be created.");
-      if (!data.token) throw new Error("The server did not return a valid sign-in session.");
-      const activeUser = await setSession(data.token);
+      if (!data.user) throw new Error("The server did not return a valid sign-in session.");
+      const activeUser = await setSession();
       if (activeUser) navigate("/dashboard", { replace: true });
     } catch (error) {
       setErrorMessage(error.message || "Your preschool workspace could not be created safely.");

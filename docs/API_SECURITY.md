@@ -17,6 +17,12 @@ The Express API applies the following headers to responses:
 
 The frontend is deployed separately in some environments; these headers are for the Express API and do not configure the frontend host's CSP.
 
+## Browser sessions and CSRF
+
+Browser logins use the `preschool_session` cookie (`HttpOnly`, `Path=/`, one-hour lifetime, and `Secure` in production). The session JWT is not returned in browser-origin login JSON and is never stored in browser local storage. A separate CSRF token is returned by the authenticated `/api/auth/me` response and kept in frontend memory; unsafe cookie-authenticated requests must send it in `x-csrf-token`, matching the CSRF cookie. `GET`, `HEAD` and `OPTIONS` do not require the header. `/api/auth/logout` and successful password resets expire both cookies. Server-to-server clients may continue using `x-auth-token`; those requests do not use browser cookies.
+
+Credentialed CORS is enabled only for the exact configured frontend origins. `SESSION_COOKIE_SAME_SITE` accepts `lax`, `strict` or `none` and defaults to `lax`. Prefer hosting the frontend and API on the same site. Use `none` only for a genuinely cross-site frontend/API deployment; production cookies remain `Secure`, and modern browsers may still apply third-party-cookie restrictions. After deploying this change, existing browser users must sign in again once because the previous local-storage token is discarded.
+
 ## Production startup validation
 
 When `NODE_ENV=production`, the backend validates critical settings before connecting to MongoDB. Startup stops with configuration errors when the application has missing/weak placeholder JWT or media secrets, reuses the same secret for both purposes, allows wildcard or non-HTTPS frontend origins, uses loopback service URLs, omits the canonical public API/frontend origins, or lacks SMTP sender/credentials needed for password recovery and invitations.

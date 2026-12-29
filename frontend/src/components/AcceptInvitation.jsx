@@ -39,6 +39,7 @@ export default function AcceptInvitation() {
         const response = await fetch(API_BASE_URL + "/api/invitations/inspect", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          credentials: "include",
           body: JSON.stringify({ token }),
         });
         const data = await response.json();
@@ -78,9 +79,9 @@ export default function AcceptInvitation() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "The invitation could not be accepted.");
-      if (!data.token) throw new Error("The server did not return a valid sign-in session.");
+      if (!data.user) throw new Error("The server did not return a valid sign-in session.");
       setSuccessMessage(data.message || "Invitation accepted.");
-      const activeUser = await setSession(data.token);
+      const activeUser = await setSession();
       const isParentOnly = Array.isArray(activeUser?.memberships) &&
         activeUser.memberships.length > 0 &&
         activeUser.memberships.every((membership) => membership.role === "parent");
