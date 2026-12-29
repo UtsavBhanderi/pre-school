@@ -15,6 +15,7 @@ const bcrypt = require('bcryptjs');
 const { createPasswordResetToken, hashPasswordResetToken, passwordResetExpiry, isValidNewPassword } = require('../utils/passwordResetTokens');
 const { createPasswordResetUrl, sendPasswordResetEmail } = require('../utils/passwordResetEmail');
 const UserAccessAuditEvent = require('../models/UserAccessAuditEvent');
+const { getRequestSession, hasValidCsrfToken, issueBrowserSession, clearBrowserSession, readCookie, CSRF_COOKIE_NAME } = require('../utils/browserSessions');
 
 // The legacy school dashboard currently supports teacher and administrator accounts only.
 const ALLOWED_ROLES = new Set(['teacher', 'admin']);
@@ -33,9 +34,14 @@ router.post('/register', async (req, res) => {
       return res.status(500).json({ message: 'Authentication is not configured on the server.' });
     }
 
-    const token = req.header('x-auth-token');
+    const session = getRequestSession(req);
+    const token = session.token;
     if (!token) {
       return res.status(401).json({ message: 'Administrator authentication is required to create users.' });
+    }
+
+    if (session.fromCookie && !hasValidCsrfToken(req)) {
+      return res.status(403).json({ code: 'CSRF_VALIDATION_FAILED', message: 'Your browser session could not be verified. Refresh the page and try again.' });
     }
 
     let requester;
@@ -230,9 +236,11 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    return res.json({ token: signToken(user) });
+    const sessionToken = signToken(user);
+    issueBrowserSession(res, sessionToken);
+    return res.json({ ...(req.get('origin') ? {} : { token: sessionToken }), authenticated: true });
   } catch (error) {
-    console.error('Login failed:', error);
+    console.error('Login failed:', error?.name || 'authentication_error');
     return res.status(500).json({ message: 'Unable to log in right now.' });
   }
 });
@@ -317,6 +325,7 @@ router.post('/reset-password', async (req, res) => {
       return res.status(410).json({ message: 'This reset link is invalid, expired, or already used. Request a new one.' });
     }
 
+    clearBrowserSession(res);
     return res.json({
       message: 'Password updated successfully. Please sign in again with your new password.',
     });
@@ -324,6 +333,11 @@ router.post('/reset-password', async (req, res) => {
     console.error('Unable to complete password reset:', error?.name || 'reset_error');
     return res.status(503).json({ message: 'Your password could not be updated safely. Please try again.' });
   }
+});
+
+router.post('/logout', (req, res) => {
+  clearBrowserSession(res);
+  return res.status(200).json({ message: 'Signed out.' });
 });
 
 router.get('/me', auth, async (req, res) => {
@@ -349,6 +363,7 @@ router.get('/me', auth, async (req, res) => {
       .lean();
 
     return res.json({
+      csrfToken: readCookie(req, CSRF_COOKIE_NAME) || null,
       user: {
         parentAccount: parentAccount ? {
           mode: 'legacy_single_school',

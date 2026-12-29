@@ -25,6 +25,8 @@ const {
 
 const router = express.Router();
 
+const { issueBrowserSession } = require('../utils/browserSessions');
+
 const signToken = (user) => jwt.sign(
   { user: { id: String(user._id), role: user.role, authVersion: Number.isInteger(user.authVersion) ? user.authVersion : 0 } },
   process.env.JWT_SECRET,
@@ -299,9 +301,11 @@ router.post('/signup/complete', async (req, res) => {
       created = { user, organization, branch, trialEndsAt };
     });
 
+    const sessionToken = signToken(created.user);
+    issueBrowserSession(res, sessionToken);
     return res.status(201).json({
       message: 'Your email is verified and your preschool workspace is ready.',
-      token: signToken(created.user),
+      ...(req.get('origin') ? {} : { token: sessionToken }),
       user: {
         id: String(created.user._id),
         username: created.user.username,

@@ -28,6 +28,8 @@ const {
 
 const router = express.Router();
 
+const { issueBrowserSession } = require('../utils/browserSessions');
+
 const signToken = (user) => jwt.sign(
   { user: { id: String(user._id), role: user.role, authVersion: Number.isInteger(user.authVersion) ? user.authVersion : 0 } },
   process.env.JWT_SECRET,
@@ -363,9 +365,11 @@ async function loginLegacyParent({ req, res, school, identifier, submittedPhone,
     });
   }
 
+  const sessionToken = signToken(user);
+  issueBrowserSession(res, sessionToken);
   return res.status(200).json({
     message: 'You are signed in to your family portal.',
-    token: signToken(user),
+    ...(req.get('origin') ? {} : { token: sessionToken }),
     user: {
       id: String(user._id),
       username: user.username,
@@ -745,9 +749,11 @@ async function activateOrganizationParent({ req, res, organization, identifier, 
       activeUser = user;
     });
 
+    const sessionToken = signToken(activeUser);
+    issueBrowserSession(res, sessionToken);
     return res.status(automatic ? 200 : 201).json({
       message: automatic ? 'You are signed in to your family portal.' : 'Parent access is ready. You are now signed in.',
-      token: signToken(activeUser),
+      ...(req.get('origin') ? {} : { token: sessionToken }),
       user: {
         id: String(activeUser._id),
         username: activeUser.username,

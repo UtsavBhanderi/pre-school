@@ -2,12 +2,18 @@
 
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { getRequestSession, hasValidCsrfToken } = require('../utils/browserSessions');
 
 const auth = async (req, res, next) => {
-  const token = req.header('x-auth-token');
+  const session = getRequestSession(req);
+  const token = session.token;
 
   if (!token) {
     return res.status(401).json({ message: 'Authentication required.' });
+  }
+
+  if (session.fromCookie && !hasValidCsrfToken(req)) {
+    return res.status(403).json({ code: 'CSRF_VALIDATION_FAILED', message: 'Your browser session could not be verified. Refresh the page and try again.' });
   }
 
   if (!process.env.JWT_SECRET) {

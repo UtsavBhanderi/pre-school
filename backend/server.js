@@ -118,6 +118,7 @@ app.use(cors({
     error.code = 'CORS_ORIGIN_DENIED';
     return callback(error);
   },
+  credentials: true,
 }));
 
 // Ensure persistent upload and private-document folders exist regardless of

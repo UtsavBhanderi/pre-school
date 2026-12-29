@@ -15,6 +15,7 @@ const { assertOrganizationWritable, assertQuotaCapacity } = require('../utils/sa
 const { isValidExistingAccountPassword, isValidNewAccountPassword } = require('../utils/invitationPasswordPolicy');
 
 const router = express.Router();
+const { issueBrowserSession } = require('../utils/browserSessions');
 
 const signToken = (user) => jwt.sign(
   { user: { id: String(user._id), role: user.role, authVersion: Number.isInteger(user.authVersion) ? user.authVersion : 0 } },
@@ -229,9 +230,11 @@ router.post('/accept', async (req, res) => {
       }
     })();
 
+    const sessionToken = signToken(acceptedUser);
+    issueBrowserSession(res, sessionToken);
     return res.status(201).json({
       message: 'Invitation accepted. Your account is ready.',
-      token: signToken(acceptedUser),
+      ...(req.get('origin') ? {} : { token: sessionToken }),
       user: {
         id: String(acceptedUser._id),
         username: acceptedUser.username,
