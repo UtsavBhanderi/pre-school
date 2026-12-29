@@ -997,8 +997,27 @@ test('single-school parent engagement supports homework, private messages and po
   });
 
   await t.test('the email worker never reclaims a delivery after its final allowed attempt', async () => {
-    const sourceNotification = await Notification.findOne({ userId: parent._id }).select('_id').lean();
+    const sourceNotification = await Notification.findOne({
+      userId: parent._id,
+      archivedAt: null,
+      deliverySuppressedAt: null,
+    }).select('_id').lean();
     assert.ok(sourceNotification);
+
+    // This worker call is intentionally focused on the two exhausted records
+    // created below; earlier notifications in this integration scenario must
+    // not compete for the same queue slot.
+    await NotificationDelivery.updateMany({
+      channel: 'email',
+      status: { $in: ['pending', 'processing'] },
+    }, {
+      $set: {
+        status: 'skipped',
+        lockedAt: null,
+        lockToken: '',
+        lastError: 'Unrelated notification delivery isolated by the integration test.',
+      },
+    });
     const oldLock = new Date(Date.now() - 5 * 60 * 1000);
     const staleProcessing = await NotificationDelivery.create({
       notificationId: sourceNotification._id,
