@@ -120,8 +120,9 @@ router.put('/:id', adminOnly, async (req, res) => {
     await notice.save();
     if (changed && notice.isActive !== false) {
       await safelySuppressNotificationsForSource({
-        sourceType: 'announcement',
+        sourceTypes: ['announcement', 'announcement-update'],
         sourceId: String(notice._id),
+        sourceIdPrefix: true,
         reason: 'This school notice was updated before delivery.',
       });
       const targets = audience === 'both' || audience === 'all'
