@@ -17,6 +17,7 @@ const reconcileAttendanceEntries = (studentDetails, records) => {
 
   const recordsToSave = new Map();
   const newEntries = [];
+  const statusChanges = [];
   let updatedCount = 0;
 
   for (const detail of studentDetails || []) {
@@ -25,6 +26,14 @@ const reconcileAttendanceEntries = (studentDetails, records) => {
     const reason = detail.status === 'absent' ? String(detail.reason || '').trim() : '';
 
     if (existing) {
+      const previousStatus = existing.entry.status;
+      if (previousStatus !== detail.status) {
+        statusChanges.push({
+          studentId: detail.studentId,
+          previousStatus,
+          status: detail.status,
+        });
+      }
       existing.entry.status = detail.status;
       existing.entry.reason = reason;
       recordsToSave.set(String(existing.record._id), existing.record);
@@ -37,6 +46,7 @@ const reconcileAttendanceEntries = (studentDetails, records) => {
   return {
     recordsToSave: [...recordsToSave.values()],
     newEntries,
+    statusChanges,
     updatedCount,
   };
 };
